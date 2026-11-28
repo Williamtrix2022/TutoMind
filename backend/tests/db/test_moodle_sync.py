@@ -37,7 +37,7 @@ def world(session):
         )
     session.flush()
     for user_id in ("s1", "s2", "t1"):
-        session.add(Enrollment(course_id="101", user_id=user_id))
+        session.add(Enrollment(course_id="101", user_id=user_id, status="approved"))
     session.flush()
     return session
 
@@ -173,7 +173,7 @@ def test_run_sync_without_moodle_configured_uses_the_labelled_simulation(world):
     for email, user_id in [("ana@tutomind.demo", "s9"), ("luis@tutomind.demo", "s8")]:
         world.add(User(id=user_id, name=user_id, email=email, password_hash="h", role="student"))
         world.flush()
-        world.add(Enrollment(course_id="demo", user_id=user_id))
+        world.add(Enrollment(course_id="demo", user_id=user_id, status="approved"))
     world.flush()
 
     result = run_sync(world, Settings(_env_file=None), "demo", NOW)

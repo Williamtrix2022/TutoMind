@@ -236,7 +236,7 @@ class TestMoodleLinks:
     def moodle_course(self, session, student):
         session.add(Course(id="101", name="Cálculo (Moodle)"))
         session.flush()
-        session.add(Enrollment(course_id="101", user_id=student.id))
+        session.add(Enrollment(course_id="101", user_id=student.id, status="approved"))
         session.flush()
 
     def cited(self, api, student, auth):

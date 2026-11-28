@@ -54,7 +54,11 @@ def sync_course(
         for user_id, email in session.execute(
             select(User.id, User.email)
             .join(Enrollment, Enrollment.user_id == User.id)
-            .where(Enrollment.course_id == course_id, User.role == "student")
+            .where(
+                Enrollment.course_id == course_id,
+                Enrollment.status == "approved",
+                User.role == "student",
+            )
         )
     }
 

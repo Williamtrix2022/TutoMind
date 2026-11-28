@@ -27,7 +27,11 @@ def load_activity(session: Session, course_id: str, now: datetime) -> list[Stude
     students = session.execute(
         select(User.id, User.name)
         .join(Enrollment, Enrollment.user_id == User.id)
-        .where(Enrollment.course_id == course_id, User.role == "student")
+        .where(
+            Enrollment.course_id == course_id,
+            Enrollment.status == "approved",
+            User.role == "student",
+        )
         .order_by(User.name, User.id)
     ).all()
     if not students:
