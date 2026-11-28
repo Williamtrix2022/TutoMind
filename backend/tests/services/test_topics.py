@@ -182,3 +182,33 @@ class TestComputeTopics:
         stats = compute_topics([question(f"s{i}") for i in range(count)])
 
         assert stat(stats, "Derivadas").question_count == count
+
+
+class TestRecommendations:
+    def test_questions_without_material_ask_for_more_documents(self):
+        stats = compute_topics([question("s1", topic=OTHER_TOPIC, text="¿qué es una matriz?")])
+
+        assert "Sube material" in stat(stats, OTHER_TOPIC).recommendation
+
+    def test_an_alert_suggests_reviewing_it_in_class(self):
+        stats = compute_topics([question(f"s{i}", score=0.9) for i in range(3)])
+
+        derivatives = stat(stats, "Derivadas")
+        assert derivatives.confusion_alert is True
+        assert "próxima clase" in derivatives.recommendation
+
+    def test_a_busy_calm_topic_suggests_reinforcing_it(self):
+        stats = compute_topics([question(f"s{i}") for i in range(6)])
+
+        assert "resumen o ejercicios" in stat(stats, "Derivadas").recommendation
+
+    def test_students_coming_back_suggests_more_examples(self):
+        stats = compute_topics([question("s1"), question("s1"), question("s2")])
+
+        assert "suficientes ejemplos" in stat(stats, "Derivadas").recommendation
+
+    def test_a_quiet_topic_needs_no_advice(self):
+        assert stat(compute_topics([question("s1")]), "Derivadas").recommendation is None
+
+    def test_the_unanswered_topic_is_called_sin_material(self):
+        assert OTHER_TOPIC == "Sin material"

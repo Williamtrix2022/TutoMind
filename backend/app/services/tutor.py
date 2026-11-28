@@ -12,11 +12,12 @@ from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.core.errors import ApiError
-from app.db.models import Conversation, Course, Message, User
+from app.db.models import Conversation, Course, Document, Message, User
 from app.db.session import SessionFactory
 from app.schemas import (
     DoneEvent,
@@ -33,7 +34,7 @@ from app.services.frustration import Assessment, assess
 from app.services.llm import LLMClient, LLMError
 from app.services.retrieval import Relevance, RetrievedChunk, retrieve_chunks
 from app.services.tickets import open_ticket
-from app.services.topics import topic_for
+from app.services.topics import OTHER_TOPIC, topic_for
 from app.services.tutor_prompt import (
     asks_for_full_solution,
     build_prompt,
@@ -49,6 +50,20 @@ HUMAN_HELP_REPLY = (
     "panel. Mientras tanto, si quieres, seguimos con otro ejemplo."
 )
 LLM_ERROR_MESSAGE = "No pude generar la respuesta. Inténtalo de nuevo."
+# The tutor answers only from the subject's documents. Without material it says so, and the model
+# is never asked: it would fill the gap with general knowledge.
+NO_DOCUMENTS_REPLY = (
+    "Tu docente aún no ha subido materiales a **{course}**, así que todavía no puedo ayudarte en "
+    "esta materia. Cuando los suba, pregúntame de nuevo."
+)
+NOT_IN_MATERIAL_REPLY = (
+    "No encontré esto en los materiales de **{course}**. Prueba a preguntarlo de otra forma, con "
+    "las palabras del tema; si es algo que tu docente no ha subido, puedes pedirle ayuda."
+)
+MATERIAL_UNAVAILABLE_REPLY = (
+    "Ahora mismo no puedo consultar los materiales de **{course}**. Inténtalo de nuevo en un "
+    "momento."
+)
 LLM_FAILURES = {
     "rate_limit": (
         "llm_rate_limited",
@@ -78,13 +93,14 @@ class Turn:
     prompt: str
     system: str
     human_help_reply: str = HUMAN_HELP_REPLY
+    no_material_reply: str | None = None
 
     @property
     def canned_reply(self) -> str | None:
-        """A human was asked for: acknowledge it without spending a model call."""
+        """A fixed answer, no model call: a human was asked for, or there is no material."""
         if self.assessment.escalation_reason == "student_requested":
             return self.human_help_reply
-        return None
+        return self.no_material_reply
 
 
 def _help_reply(session: Session, ticket) -> str:
@@ -98,6 +114,30 @@ def _help_reply(session: Session, ticket) -> str:
         f"{course.name}, para que la revise en su panel. Mientras tanto, si quieres, seguimos con "
         "otro ejemplo."
     )
+
+
+def _material_outcome(
+    session: Session,
+    body: TutorChatRequest,
+    query_vector: list[float] | None,
+    chunks: list[RetrievedChunk],
+    question: str,
+) -> tuple[str | None, str | None]:
+    """(fixed reply when there is nothing to answer from, topic of the question)."""
+    if body.request_human_help:
+        return None, None  # asking for a human is not a subject of study
+    course = session.get(Course, body.course_id)
+    if query_vector is None:  # the material could not be searched: not the student's fault
+        return MATERIAL_UNAVAILABLE_REPLY.format(course=course.name), None
+    if chunks:
+        return None, topic_for(question, chunks)
+    indexed = session.scalar(
+        select(func.count())
+        .select_from(Document)
+        .where(Document.course_id == body.course_id, Document.status == "indexed")
+    )
+    template = NOT_IN_MATERIAL_REPLY if indexed else NO_DOCUMENTS_REPLY
+    return template.format(course=course.name), OTHER_TOPIC
 
 
 def validate_request(body: TutorChatRequest) -> str:
@@ -152,14 +192,14 @@ def prepare_turn(
         if query_vector is not None
         else []
     )
+    no_material_reply, topic = _material_outcome(session, body, query_vector, chunks, question)
     session.add(
         Message(
             conversation_id=conversation.id,
             role="user",
             content=question,
             frustration_score=assessment.frustration.score,
-            # Asking for a human is not a subject of study; so is a question we could not search.
-            topic=topic_for(question, chunks) if query_vector is not None else None,
+            topic=topic,
         )
     )
 
@@ -189,6 +229,7 @@ def prepare_turn(
         prompt=build_prompt(body.messages),
         system=system,
         human_help_reply=help_reply,
+        no_material_reply=no_material_reply,
     )
 
 

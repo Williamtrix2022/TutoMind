@@ -60,8 +60,8 @@ async def stream_tutor_chat(
         try:
             query_vector = (await llm.embed([question], is_query=True))[0]
         except Exception:
-            # No material is better than no tutor: answer without it.
-            logger.exception("Embedding the question failed; answering without course material")
+            # Without the search there is no material to answer from: the tutor says so.
+            logger.exception("Embedding the question failed; the material cannot be searched")
 
     course_url = moodle_course_url(settings, body.course_id)
     turn = await run_in_threadpool(

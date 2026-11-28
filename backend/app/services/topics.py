@@ -1,7 +1,7 @@
 """Topics students ask about, and how confused the class is about each one.
 
 Topic of a question: the *title of the course material that talks about it* (the nearest retrieved
-chunk that really shares vocabulary with the question), or "Otros temas" when nothing does. It is
+chunk that really shares vocabulary with the question), or "Sin material" when nothing does. It is
 coarse on purpose (one document = one topic), free, and needs no model; the extraction sits behind
 `topic_for`, so a finer one (for example with Gemini) can replace it later.
 
@@ -28,7 +28,9 @@ from app.services.frustration import DETECTION_THRESHOLD
 from app.services.lexical import vocabulary
 from app.services.retrieval import RetrievedChunk
 
-OTHER_TOPIC = "Otros temas"
+# Questions the tutor could not answer from the subject's documents: material is missing.
+OTHER_TOPIC = "Sin material"
+FREQUENT_TOPIC = 5  # questions in the window that make a calm topic worth reinforcing
 WINDOW = timedelta(days=7)
 MAX_QUESTIONS_LOADED = 5000
 MIN_QUESTIONS_FOR_ALERT = 3
@@ -78,6 +80,31 @@ def _samples(questions: list[TopicQuestion]) -> list[str]:
     return samples
 
 
+def recommend(topic: str, questions: int, score: float, alert: bool) -> str | None:
+    """What the teacher can do about a topic. Plain rules, in the teacher's words."""
+    if topic == OTHER_TOPIC:
+        return (
+            "Estas preguntas no se pudieron responder con los documentos de la materia. Sube "
+            "material que cubra estos temas: las preguntas de ejemplo dicen qué falta."
+        )
+    if alert:
+        return (
+            f"Hay confusión grupal en «{topic}». Dedica unos minutos de la próxima clase a "
+            "repasarlo y usa las preguntas de ejemplo para preparar ejercicios."
+        )
+    if score >= 0.2:
+        return (
+            f"Hay dudas recurrentes sobre «{topic}». Revisa si el material lo explica con "
+            "suficientes ejemplos."
+        )
+    if questions >= FREQUENT_TOPIC:
+        return (
+            f"«{topic}» se consulta mucho y sin confusión. Comparte un resumen o ejercicios "
+            "extra para reforzarlo."
+        )
+    return None
+
+
 def compute_topics(questions: list[TopicQuestion]) -> list[TopicStat]:
     by_topic: dict[str, list[TopicQuestion]] = {}
     for question in questions:
@@ -93,14 +120,16 @@ def compute_topics(questions: list[TopicQuestion]) -> list[TopicStat]:
         score = round(
             min(1.0, FRUSTRATION_WEIGHT * frustrated_ratio + REPEAT_WEIGHT * repeat_ratio), 4
         )
+        alert = len(items) >= MIN_QUESTIONS_FOR_ALERT and score >= ALERT_THRESHOLD
         stats.append(
             TopicStat(
                 topic=topic,
                 question_count=len(items),
                 unique_students=len(per_student),
                 confusion_score=score,
-                confusion_alert=len(items) >= MIN_QUESTIONS_FOR_ALERT and score >= ALERT_THRESHOLD,
+                confusion_alert=alert,
                 sample_questions=_samples(items),
+                recommendation=recommend(topic, len(items), score, alert),
             )
         )
     stats.sort(
