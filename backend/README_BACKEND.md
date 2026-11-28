@@ -124,6 +124,16 @@ Alimenta el riesgo (#22) con actividad real y enlaza las citas del tutor a Moodl
 - **Documentos atascados:** el archivo se indexa en memoria, así que si el servidor se reinicia a mitad el trabajo se pierde. Por eso: **al arrancar** se marcan como `failed` los documentos `queued`/`processing` de más de 2 minutos (el margen evita pisar a otra instancia viva), y **al listar** los documentos del curso se marcan los de más de 10 minutos. Si el arranque no puede consultar la base de datos, el servidor igualmente arranca.
 - **Límite conocido:** un documento que de verdad tarde más de 10 minutos en indexarse se mostraría como fallido al listar aunque termine después.
 
+## Cuentas de prueba
+Son los **únicos** datos de ejemplo permitidos en producción, y solo existen si se piden:
+- Con `TEST_ACCOUNTS_PASSWORD` configurada (por ejemplo en Render), el servidor las crea al arrancar; si ya existen, solo actualiza la contraseña. A mano: `TEST_ACCOUNTS_PASSWORD=... python -m app.db.test_accounts`. Para borrarlas: `python -m app.db.test_accounts --remove` (borra solo estas cuentas y sus materias).
+- **Docente:** `docente.prueba@tutomind.dev`, dueño de *Cálculo I* (derivadas y límites), *Física I* (cinemática) y *Programación I* (variables y tipos), cada una con su material indexado.
+- **Ana** (`ana.prueba@tutomind.dev`): aprobada en Cálculo I y Física I; riesgo **verde**.
+- **Luis** (`luis.prueba@tutomind.dev`): aprobado en Cálculo I, con notas bajas, tareas sin entregar, frustración y una **solicitud de ayuda abierta**; riesgo **rojo**. Pendiente en Programación I.
+- **María** (`maria.prueba@tutomind.dev`): aprobada en Física I (riesgo **amarillo**), **rechazada** en Cálculo I y **pendiente** en Programación I.
+- Cálculo I muestra **confusión grupal** en «Derivadas» y preguntas **«Sin material»**; Programación I tiene dos solicitudes pendientes para probar la aprobación.
+- Todas usan la misma contraseña (`TEST_ACCOUNTS_PASSWORD`). Sus eventos llevan `source = 'prueba'`.
+
 ## Errores
 Todo error se devuelve con el formato `ErrorResponse` del contrato: `{ "code", "message", "details"? }`.
 Para fallar desde un endpoint: `raise ApiError(status, "codigo", "Mensaje")` (`app/core/errors.py`).

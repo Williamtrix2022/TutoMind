@@ -23,5 +23,8 @@ services:
         sync: false
       - key: TEACHER_INVITE_CODE
         sync: false
+      # Opcional: con valor, el servidor crea las cuentas de prueba (1 docente, 3 estudiantes).
+      - key: TEST_ACCOUNTS_PASSWORD
+        sync: false
       - key: CORS_ORIGINS
         sync: false

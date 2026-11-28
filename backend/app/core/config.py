@@ -40,6 +40,8 @@ class Settings(BaseSettings):
 
     # Secret that turns a sign-up into a teacher account. Empty = nobody can sign up as teacher.
     teacher_invite_code: str = ""
+    # When set, the server creates the test accounts at startup (app/db/test_accounts.py).
+    test_accounts_password: str = ""
 
     # Signs access tokens (HS256). The default only exists for local development.
     jwt_secret: str = DEV_JWT_SECRET
