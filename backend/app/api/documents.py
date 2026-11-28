@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -118,6 +118,30 @@ def upload_document(
         mime_type=mime,
         status="queued",
     )
+
+
+@router.delete(
+    "/{course_id}/documents/{document_id}",
+    operation_id="deleteCourseDocument",
+    summary="Eliminar un documento de la materia",
+    status_code=204,
+    response_class=Response,
+    responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse},
+               404: {"model": ErrorResponse}},
+)  # fmt: skip
+def delete_document(
+    course_id: str,
+    document_id: str,
+    user: User = Depends(require_role("teacher")),
+    session: Session = Depends(get_session),
+) -> Response:
+    course_for_teacher(session, user, course_id)
+    document = session.get(Document, document_id)
+    if document is None or document.course_id != course_id:
+        raise ApiError(404, "not_found", "El documento no existe en esta materia.")
+    session.delete(document)  # its chunks go with it (ON DELETE CASCADE): the tutor stops using it
+    session.commit()
+    return Response(status_code=204)
 
 
 @router.get(

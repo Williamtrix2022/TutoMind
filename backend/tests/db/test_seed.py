@@ -21,12 +21,16 @@ def test_seed_creates_one_course_one_teacher_and_students(session):
     assert len(users_with(session, "student")) >= 3
 
 
-def test_everyone_is_enrolled_in_the_demo_course(session):
+def test_students_are_enrolled_and_the_teacher_owns_the_course(session):
     seed(session)
 
-    enrolled = session.scalar(select(func.count()).select_from(Enrollment))
-    users = session.scalar(select(func.count()).select_from(User))
-    assert enrolled == users
+    enrolled = session.scalar(
+        select(func.count()).select_from(Enrollment).where(Enrollment.status == "approved")
+    )
+    assert enrolled == len(users_with(session, "student"))
+    teacher = users_with(session, "teacher")[0]
+    assert session.get(Course, DEMO_COURSE_ID).teacher_id == teacher.id
+    assert session.get(Enrollment, (DEMO_COURSE_ID, teacher.id)) is None
 
 
 def test_seed_is_idempotent(session):
@@ -36,7 +40,9 @@ def test_seed_is_idempotent(session):
     seed(session)
 
     assert session.scalar(select(func.count()).select_from(User)) == first
-    assert session.scalar(select(func.count()).select_from(Enrollment)) == first
+    assert (
+        session.scalar(select(func.count()).select_from(Enrollment)) == first - 1
+    )  # not the teacher
 
 
 def test_seeded_users_can_log_in_with_the_demo_password(session):

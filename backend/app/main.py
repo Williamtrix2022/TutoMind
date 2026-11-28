@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.concurrency import run_in_threadpool
 
-from app.api import analytics, auth, documents, health, tutor
+from app.api import analytics, auth, courses, documents, health, tutor
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
 from app.db.session import get_session_factory
@@ -47,6 +47,7 @@ def create_app() -> FastAPI:
     register_error_handlers(app)
     app.include_router(health.router)
     app.include_router(auth.router)
+    app.include_router(courses.router)
     app.include_router(documents.router)
     app.include_router(tutor.router)
     app.include_router(analytics.router)

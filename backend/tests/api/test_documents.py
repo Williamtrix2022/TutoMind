@@ -4,7 +4,7 @@ import pytest
 from pydantic import TypeAdapter
 from sqlalchemy import select
 
-from app.db.models import Course, Document, DocumentChunk, Enrollment
+from app.db.models import Course, Document, DocumentChunk
 from app.schemas import DocumentListResponse, DocumentUploadResponse
 from app.services.llm import LLMError, get_llm_client
 from tests.files import DOCX, PDF, PPTX, make_docx, make_pdf, make_pptx
@@ -230,7 +230,7 @@ class TestListing:
     def test_documents_of_other_courses_are_not_listed(self, api, session, teacher, auth):
         session.add(Course(id="c2", name="Otro"))
         session.flush()
-        session.add(Enrollment(course_id="c2", user_id="t1"))
+        session.get(Course, "c2").teacher_id = "t1"
         session.flush()
         upload(api, auth(teacher), course="c2", filename="other.pdf")
 

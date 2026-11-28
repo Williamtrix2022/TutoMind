@@ -41,7 +41,8 @@ def api(session: Session, settings: Settings) -> Iterator[TestClient]:  # noqa: 
 
 @pytest.fixture
 def make_user(session: Session):  # noqa: F811
-    """Factory: persists a user (enrolled in course `c1`) and returns it."""
+    """Factory: persists a user and returns it. In course `c1` a student is enrolled (approved)
+    and the first teacher becomes the owner."""
     from app.core.passwords import hash_password
 
     if session.get(Course, "c1") is None:
@@ -63,7 +64,12 @@ def make_user(session: Session):  # noqa: F811
         )
         session.add(user)
         session.flush()
-        session.add(Enrollment(course_id="c1", user_id=user.id))
+        course = session.get(Course, "c1")
+        if role == "teacher":
+            if course.teacher_id is None:
+                course.teacher_id = user.id
+        else:
+            session.add(Enrollment(course_id="c1", user_id=user.id, status="approved"))
         session.flush()
         return user
 

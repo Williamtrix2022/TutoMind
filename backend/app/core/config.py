@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     moodle_base_url: str = ""
     moodle_token: str = ""
 
+    # Secret that turns a sign-up into a teacher account. Empty = nobody can sign up as teacher.
+    teacher_invite_code: str = ""
+
     # Signs access tokens (HS256). The default only exists for local development.
     jwt_secret: str = DEV_JWT_SECRET
     access_token_expires_seconds: int = 3600
@@ -50,6 +53,15 @@ class Settings(BaseSettings):
             raise ValueError(
                 "JWT_SECRET must be set to a random value of at least 32 characters "
                 f"when ENVIRONMENT is '{self.environment}'."
+            )
+        if (
+            self.environment != "development"
+            and self.teacher_invite_code
+            and len(self.teacher_invite_code) < 16
+        ):
+            raise ValueError(
+                "TEACHER_INVITE_CODE must be at least 16 characters long "
+                "(it guards teacher accounts)."
             )
         return self
 

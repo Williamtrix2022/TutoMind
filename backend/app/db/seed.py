@@ -108,8 +108,12 @@ def seed(session: Session) -> None:
                 )
             )
             session.flush()
-        if session.get(Enrollment, (DEMO_COURSE_ID, user_id)) is None:
-            session.add(Enrollment(course_id=DEMO_COURSE_ID, user_id=user_id))
+        if role == "teacher":
+            course = session.get(Course, DEMO_COURSE_ID)
+            if course.teacher_id is None:
+                course.teacher_id = user_id
+        elif session.get(Enrollment, (DEMO_COURSE_ID, user_id)) is None:
+            session.add(Enrollment(course_id=DEMO_COURSE_ID, user_id=user_id, status="approved"))
     session.flush()
     seed_activity(session)
 
