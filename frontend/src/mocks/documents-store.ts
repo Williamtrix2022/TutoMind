@@ -121,3 +121,10 @@ export function addDocument({ courseId, file, mime, title }: NewDocument): Docum
   save(items);
   return { document_id: id, course_id: courseId, filename: file.name, mime_type: mime, status: "queued" };
 }
+
+export function removeDocument(courseId: string, documentId: string): boolean {
+  const items = load();
+  const next = items.filter((item) => !(item.doc.course_id === courseId && item.doc.document_id === documentId));
+  save(next);
+  return next.length !== items.length;
+}

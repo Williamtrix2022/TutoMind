@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useApp } from "@/lib/providers/app-providers";
 import { spring, tap } from "@/lib/motion";
-import { NAV_BY_ROLE } from "./nav-items";
+import { isActive, NAV_BY_ROLE } from "./nav-items";
 
 /** Barra flotante inferior tipo iOS (móvil). Material translúcido sobre el contenido. */
 export function BottomBar() {
@@ -18,7 +18,7 @@ export function BottomBar() {
       className="material fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center justify-around rounded-3xl border border-line bg-card/85 p-2 shadow-card backdrop-blur-xl backdrop-saturate-150 md:hidden"
     >
       {NAV_BY_ROLE[role].map(({ href, label, icon: Icon }) => {
-        const active = pathname === href;
+        const active = isActive(href, pathname);
         return (
           <motion.div key={href} whileTap={tap} transition={spring} className="flex-1">
             <Link

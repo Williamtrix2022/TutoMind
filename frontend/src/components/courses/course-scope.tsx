@@ -1,12 +1,13 @@
 "use client";
 
 import { motion } from "motion/react";
-import { BookOpen, CircleAlert } from "lucide-react";
+import { BookOpen, CircleAlert, Plus } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import type { Course } from "@/lib/api/hooks/use-courses";
 import { useCourseContext } from "@/lib/hooks/use-course-context";
-import { tap } from "@/lib/motion";
+import { spring, tap } from "@/lib/motion";
 import { CoursePicker } from "./course-picker";
 
 interface CourseScopeProps {
@@ -71,9 +72,18 @@ function NoCourses() {
       <div className="space-y-1">
         <p className="font-semibold">Aún no tienes materias</p>
         <p className="max-w-prose text-sm text-muted">
-          Cuando crees una materia, aquí verás su información. Tus estudiantes se unen con el código de cada materia.
+          Crea tu primera materia y comparte su código: tus estudiantes se unen con él y tú apruebas a cada uno.
         </p>
       </div>
+      <motion.div whileTap={tap} transition={spring}>
+        <Link
+          href="/materias"
+          className="inline-flex items-center gap-2 rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-on-primary"
+        >
+          <Plus className="size-4" aria-hidden />
+          Crear materia
+        </Link>
+      </motion.div>
     </Card>
   );
 }

@@ -232,7 +232,7 @@ function DocumentsTile({ courseId }: { courseId: string }) {
   const failed = list.filter((d) => d.status === "failed").length;
 
   return (
-    <Tile href="/documentos" title="Documentos de la materia">
+    <Tile href={`/materias/${courseId}`} title="Documentos de la materia">
       {docs.isError ? (
         <p className="text-sm text-muted">No pudimos cargar los documentos.</p>
       ) : !docs.data ? (

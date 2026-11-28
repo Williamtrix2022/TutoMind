@@ -5,6 +5,7 @@ import { motion } from "motion/react";
 import { CircleAlert, Hourglass, KeyRound } from "lucide-react";
 import { useCallback } from "react";
 import type { ReactNode } from "react";
+import { StudentCourses } from "@/components/courses/student-courses";
 import { Card } from "@/components/ui/card";
 import { coursesKey } from "@/lib/api/hooks/use-courses";
 import { useCourseContext } from "@/lib/hooks/use-course-context";
@@ -84,11 +85,20 @@ export function TutorView({ initialQuestion }: { initialQuestion?: string }) {
           ? "El tutor responde con el material de cada materia. Podrás usarlo en cuanto tu docente confirme que perteneces a su clase."
           : "El tutor responde con el material que sube tu docente. Pídele el código de la materia para unirte."
       }
-    />
+    >
+      <StudentCourses title="Tus solicitudes" />
+    </TutorNotice>
   );
 }
 
-function TutorNotice({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
+interface TutorNoticeProps {
+  icon: ReactNode;
+  title: string;
+  text: string;
+  children?: ReactNode;
+}
+
+function TutorNotice({ icon, title, text, children }: TutorNoticeProps) {
   return (
     <div className="space-y-6">
       <h1 className="text-3xl md:text-4xl">Tutor</h1>
@@ -99,6 +109,7 @@ function TutorNotice({ icon, title, text }: { icon: ReactNode; title: string; te
           <p className="max-w-prose text-sm text-muted">{text}</p>
         </div>
       </Card>
+      {children}
     </div>
   );
 }

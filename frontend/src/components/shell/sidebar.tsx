@@ -8,7 +8,7 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useApp } from "@/lib/providers/app-providers";
 import { spring } from "@/lib/motion";
 import { Logo } from "./logo";
-import { NAV_BY_ROLE } from "./nav-items";
+import { isActive, NAV_BY_ROLE } from "./nav-items";
 
 /** Navegación de escritorio. */
 export function Sidebar() {
@@ -21,7 +21,7 @@ export function Sidebar() {
         <Logo />
         <nav aria-label="Principal" className="flex flex-col gap-1">
           {NAV_BY_ROLE[role].map(({ href, label, icon: Icon }) => {
-            const active = pathname === href;
+            const active = isActive(href, pathname);
             return (
               <Link
                 key={href}

@@ -1,20 +1,29 @@
 import { delay, http, HttpResponse } from "msw";
 import type { components } from "@/lib/api/schema";
 import { MAX_SIZE_BYTES, MAX_SIZE_LABEL, matchType } from "@/lib/documents";
-import { addDocument, listDocuments } from "./documents-store";
 import {
-  MOCK_HELP_REPLY,
-  MOCK_STUDENT_COURSES,
-  MOCK_STUDENTS,
-  MOCK_TEACHER_COURSES,
-  MOCK_TOPICS,
-  MOCK_TUTOR_REPLY,
-} from "./fixtures";
+  createCourse,
+  decideEnrollment,
+  listEnrollments,
+  listStudentCourses,
+  listTeacherCourses,
+  requestEnrollment,
+  studentAccess,
+  updateCourse,
+} from "./courses-store";
+import { addDocument, listDocuments, removeDocument } from "./documents-store";
+import { MOCK_HELP_REPLY, MOCK_STUDENTS, MOCK_TOPICS, MOCK_TUTOR_REPLY } from "./fixtures";
 
 type LoginRequest = components["schemas"]["LoginRequest"];
 type RegisterRequest = components["schemas"]["RegisterRequest"];
 type Role = components["schemas"]["Role"];
 type CourseListResponse = components["schemas"]["CourseListResponse"];
+type EnrollmentListResponse = components["schemas"]["EnrollmentListResponse"];
+type EnrollmentDecision = components["schemas"]["EnrollmentDecision"];
+type NamedRequest = components["schemas"]["CourseCreateRequest"];
+type JoinCourseRequest = components["schemas"]["JoinCourseRequest"];
+
+const notFound = (message: string) => HttpResponse.json({ code: "not_found", message }, { status: 404 });
 type LoginResponse = components["schemas"]["LoginResponse"];
 type TutorChatRequest = components["schemas"]["TutorChatRequest"];
 type TutorStreamEvent = components["schemas"]["TutorStreamEvent"];
@@ -137,9 +146,64 @@ export const handlers = [
   http.get("*/api/v1/courses", async ({ request }) => {
     await delay(250);
     const response: CourseListResponse = {
-      courses: roleOf(request) === "teacher" ? MOCK_TEACHER_COURSES : MOCK_STUDENT_COURSES,
+      courses: roleOf(request) === "teacher" ? listTeacherCourses() : listStudentCourses(),
     };
     return HttpResponse.json(response);
+  }),
+
+  http.post("*/api/v1/courses", async ({ request }) => {
+    const body = (await request.json()) as NamedRequest;
+    await delay(300);
+    return HttpResponse.json(createCourse(body.name.trim()), { status: 201 });
+  }),
+
+  http.patch("*/api/v1/courses/:courseId", async ({ params, request }) => {
+    const body = (await request.json()) as NamedRequest;
+    const course = updateCourse(String(params.courseId), { name: body.name.trim() });
+    return course ? HttpResponse.json(course) : notFound("La materia no existe.");
+  }),
+
+  http.post("*/api/v1/courses/:courseId/join-code", async ({ params }) => {
+    await delay(250);
+    const course = updateCourse(String(params.courseId), { newCode: true });
+    return course ? HttpResponse.json(course) : notFound("La materia no existe.");
+  }),
+
+  http.post("*/api/v1/enrollments", async ({ request }) => {
+    const body = (await request.json()) as JoinCourseRequest;
+    await delay(300);
+    const result = requestEnrollment(body.join_code);
+    if (result === "not_found") {
+      return HttpResponse.json({ code: "invalid_join_code", message: "No existe una materia con ese código." }, { status: 404 });
+    }
+    if (result === "conflict") {
+      return HttpResponse.json(
+        { code: "already_requested", message: "Ya pediste unirte; espera la respuesta del docente." },
+        { status: 409 },
+      );
+    }
+    return HttpResponse.json(result, { status: 201 });
+  }),
+
+  http.get("*/api/v1/courses/:courseId/enrollments", async ({ params }) => {
+    await delay(250);
+    const courseId = String(params.courseId);
+    const response: EnrollmentListResponse = { course_id: courseId, enrollments: listEnrollments(courseId) };
+    return HttpResponse.json(response);
+  }),
+
+  http.patch("*/api/v1/courses/:courseId/enrollments/:studentId", async ({ params, request }) => {
+    const body = (await request.json()) as EnrollmentDecision;
+    await delay(250);
+    const row = decideEnrollment(String(params.courseId), String(params.studentId), body.status);
+    return row ? HttpResponse.json(row) : notFound("Ese estudiante no pidió unirse a esta materia.");
+  }),
+
+  http.delete("*/api/v1/courses/:courseId/documents/:documentId", async ({ params }) => {
+    await delay(250);
+    return removeDocument(String(params.courseId), String(params.documentId))
+      ? new HttpResponse(null, { status: 204 })
+      : notFound("El documento no existe en esta materia.");
   }),
 
   http.get("*/api/v1/courses/:courseId/documents", async ({ params }) => {
@@ -183,6 +247,16 @@ export const handlers = [
 
   http.post("*/api/v1/tutor/chat/stream", async ({ request }) => {
     const body = (await request.json()) as TutorChatRequest;
+    const access = studentAccess(body.course_id);
+    if (access === "pending") {
+      return HttpResponse.json(
+        { code: "enrollment_pending", message: "Tu solicitud a esta materia está pendiente de aprobación del docente." },
+        { status: 403 },
+      );
+    }
+    if (access !== "approved") {
+      return HttpResponse.json({ code: "not_enrolled", message: "No estás inscrito en esta materia." }, { status: 403 });
+    }
     return new HttpResponse(sseStream(request, body), {
       headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" },
     });
