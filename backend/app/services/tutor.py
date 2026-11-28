@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.core.errors import ApiError
-from app.db.models import Conversation, Message, User
+from app.db.models import Conversation, Course, Message, User
 from app.db.session import SessionFactory
 from app.schemas import (
     DoneEvent,
@@ -77,13 +77,27 @@ class Turn:
     ticket_id: str | None
     prompt: str
     system: str
+    human_help_reply: str = HUMAN_HELP_REPLY
 
     @property
     def canned_reply(self) -> str | None:
         """A human was asked for: acknowledge it without spending a model call."""
-        return (
-            HUMAN_HELP_REPLY if self.assessment.escalation_reason == "student_requested" else None
-        )
+        if self.assessment.escalation_reason == "student_requested":
+            return self.human_help_reply
+        return None
+
+
+def _help_reply(session: Session, ticket) -> str:
+    """Name the teacher and the subject, so a student with several of each knows who got it."""
+    course = session.get(Course, ticket.course_id)
+    teacher = session.get(User, ticket.teacher_id) if ticket.teacher_id else None
+    if course is None or teacher is None:
+        return HUMAN_HELP_REPLY
+    return (
+        f"Listo, le envié tu consulta y nuestra conversación a {teacher.name}, tu docente de "
+        f"{course.name}, para que la revise en su panel. Mientras tanto, si quieres, seguimos con "
+        "otro ejemplo."
+    )
 
 
 def validate_request(body: TutorChatRequest) -> str:
@@ -152,11 +166,13 @@ def prepare_turn(
     # Offering the teacher's help is not asking for it: the ticket exists only once the student
     # confirms (the app then sends `request_human_help`). Until then the event is just a suggestion.
     ticket_id = None
+    help_reply = HUMAN_HELP_REPLY
     if assessment.escalation_reason == "student_requested":
         ticket = open_ticket(
             session, body.course_id, user.id, conversation.id, assessment.escalation_reason
         )
         ticket_id = ticket.id
+        help_reply = _help_reply(session, ticket)
 
     system = build_system_prompt(
         level=body.student_level.value,
@@ -172,6 +188,7 @@ def prepare_turn(
         ticket_id=ticket_id,
         prompt=build_prompt(body.messages),
         system=system,
+        human_help_reply=help_reply,
     )
 
 
