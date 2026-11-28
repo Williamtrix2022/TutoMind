@@ -3,10 +3,10 @@
 import { AnimatePresence, motion, useDragControls } from "motion/react";
 import { MousePointerClick } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CourseScope } from "@/components/courses/course-scope";
 import { Card } from "@/components/ui/card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useCourseRisk } from "@/lib/api/hooks/use-analytics";
-import { DEMO_COURSE_ID } from "@/lib/config";
 import { spring } from "@/lib/motion";
 import type { components } from "@/lib/api/schema";
 import type { RiskLevel } from "@/lib/types";
@@ -79,12 +79,23 @@ function MobileSheet({ student, onClose }: { student: StudentRisk; onClose: () =
 }
 
 export function RiskView() {
+  return (
+    <CourseScope
+      title="Riesgo académico"
+      description="Quién necesita apoyo y por qué. Toca a un estudiante para ver los factores que explican su nivel."
+    >
+      {(course) => <RiskBoard key={course.id} courseId={course.id} />}
+    </CourseScope>
+  );
+}
+
+function RiskBoard({ courseId }: { courseId: string }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Curso completo (semáforo, media y factores) y lista filtrada. Sin filtro comparten caché.
-  const course = useCourseRisk(DEMO_COURSE_ID);
-  const risk = useCourseRisk(DEMO_COURSE_ID, filter === "all" ? undefined : filter);
+  const course = useCourseRisk(courseId);
+  const risk = useCourseRisk(courseId, filter === "all" ? undefined : filter);
 
   const students = useMemo(() => (risk.data ? byRisk(risk.data.students) : undefined), [risk.data]);
   const everyone = course.data?.students;
@@ -93,13 +104,6 @@ export function RiskView() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-3xl md:text-4xl">Riesgo académico</h1>
-        <p className="max-w-prose text-sm text-muted">
-          Quién necesita apoyo y por qué. Toca a un estudiante para ver los factores que explican su nivel.
-        </p>
-      </header>
-
       <RiskHero summary={course.data?.summary} students={everyone} active={filter} onSelect={setFilter} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-start">

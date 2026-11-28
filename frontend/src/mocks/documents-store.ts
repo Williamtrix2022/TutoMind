@@ -1,4 +1,5 @@
 import type { components } from "@/lib/api/schema";
+import { MOCK_COURSE_ID } from "./fixtures";
 
 type CourseDocument = components["schemas"]["CourseDocument"];
 type DocumentStatus = components["schemas"]["DocumentStatus"];
@@ -32,7 +33,7 @@ function seed(): StoredDocument[] {
     willFail: false,
     doc: {
       document_id: id,
-      course_id: "demo",
+      course_id: MOCK_COURSE_ID,
       filename,
       title,
       mime_type: mime,
@@ -77,8 +78,9 @@ function statusOf({ uploadedAt, willFail }: StoredDocument): DocumentStatus {
   return willFail ? "failed" : "indexed";
 }
 
-export function listDocuments(): CourseDocument[] {
+export function listDocuments(courseId: string): CourseDocument[] {
   return load()
+    .filter((item) => item.doc.course_id === courseId)
     .map((item) => {
       const status = statusOf(item);
       return {

@@ -2,15 +2,46 @@ import { delay, http, HttpResponse } from "msw";
 import type { components } from "@/lib/api/schema";
 import { MAX_SIZE_BYTES, MAX_SIZE_LABEL, matchType } from "@/lib/documents";
 import { addDocument, listDocuments } from "./documents-store";
-import { MOCK_HELP_REPLY, MOCK_STUDENTS, MOCK_TOPICS, MOCK_TUTOR_REPLY } from "./fixtures";
+import {
+  MOCK_HELP_REPLY,
+  MOCK_STUDENT_COURSES,
+  MOCK_STUDENTS,
+  MOCK_TEACHER_COURSES,
+  MOCK_TOPICS,
+  MOCK_TUTOR_REPLY,
+} from "./fixtures";
 
 type LoginRequest = components["schemas"]["LoginRequest"];
+type RegisterRequest = components["schemas"]["RegisterRequest"];
+type Role = components["schemas"]["Role"];
+type CourseListResponse = components["schemas"]["CourseListResponse"];
 type LoginResponse = components["schemas"]["LoginResponse"];
 type TutorChatRequest = components["schemas"]["TutorChatRequest"];
 type TutorStreamEvent = components["schemas"]["TutorStreamEvent"];
 type DocumentListResponse = components["schemas"]["DocumentListResponse"];
 type CourseRiskResponse = components["schemas"]["CourseRiskResponse"];
 type RiskLevel = components["schemas"]["RiskLevel"];
+
+/** Mock accounts: an email containing "docente" signs in as a teacher. */
+const roleForEmail = (email: string): Role => (/docente/i.test(email) ? "teacher" : "student");
+
+/** The mock token carries the role, so each handler answers as the server would. */
+const roleOf = (request: Request): Role =>
+  request.headers.get("Authorization")?.endsWith("teacher") ? "teacher" : "student";
+
+function session(role: Role, email: string, name?: string): LoginResponse {
+  return {
+    access_token: `mock-token-${role}`,
+    token_type: "bearer",
+    expires_in: 3600,
+    user: {
+      id: role === "teacher" ? "t1" : "s0",
+      name: name ?? (role === "teacher" ? "Laura Gómez" : "Ana Ruiz"),
+      email,
+      role,
+    },
+  };
+}
 
 const FRUSTRATION_PATTERN = /no entiendo|no puedo|me rindo|frustr/i;
 
@@ -66,7 +97,7 @@ function sseStream(request: Request, body: TutorChatRequest): ReadableStream<Uin
         });
       }
 
-      send({ type: "done", conversation_id: body.conversation_id ?? "conv-demo" });
+      send({ type: "done", conversation_id: body.conversation_id ?? "conv-1" });
       controller.close();
     },
   });
@@ -82,19 +113,32 @@ export const handlers = [
         { status: 401 },
       );
     }
-    const role = body.role ?? "student";
-    const response: LoginResponse = {
-      access_token: `mock-token-${role}`,
-      token_type: "bearer",
-      expires_in: 3600,
-      user: {
-        id: role === "teacher" ? "t1" : "s0",
-        name: role === "teacher" ? "Profe Demo" : "Estudiante Demo",
-        email: body.email,
-        role,
-      },
-    };
+    const response = session(roleForEmail(body.email), body.email);
     await delay(300);
+    return HttpResponse.json(response);
+  }),
+
+  http.post("*/api/v1/auth/register", async ({ request }) => {
+    const body = (await request.json()) as RegisterRequest;
+    if (body.email.toLowerCase().startsWith("ocupado")) {
+      return HttpResponse.json({ code: "email_taken", message: "Ya existe una cuenta con ese correo." }, { status: 409 });
+    }
+    const code = body.teacher_invite_code?.trim();
+    if (code && code !== "docente") {
+      return HttpResponse.json(
+        { code: "invalid_invite_code", message: "El código de docente no es válido." },
+        { status: 422 },
+      );
+    }
+    await delay(300);
+    return HttpResponse.json(session(code ? "teacher" : "student", body.email, body.name), { status: 201 });
+  }),
+
+  http.get("*/api/v1/courses", async ({ request }) => {
+    await delay(250);
+    const response: CourseListResponse = {
+      courses: roleOf(request) === "teacher" ? MOCK_TEACHER_COURSES : MOCK_STUDENT_COURSES,
+    };
     return HttpResponse.json(response);
   }),
 
@@ -102,7 +146,7 @@ export const handlers = [
     await delay(250);
     const response: DocumentListResponse = {
       course_id: String(params.courseId),
-      documents: listDocuments(),
+      documents: listDocuments(String(params.courseId)),
     };
     return HttpResponse.json(response);
   }),

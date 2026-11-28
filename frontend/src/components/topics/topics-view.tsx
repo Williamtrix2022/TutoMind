@@ -2,9 +2,9 @@
 
 import { motion } from "motion/react";
 import { CircleAlert, MessageSquareDashed } from "lucide-react";
+import { CourseScope } from "@/components/courses/course-scope";
 import { Card } from "@/components/ui/card";
 import { useCourseTopics } from "@/lib/api/hooks/use-analytics";
-import { DEMO_COURSE_ID } from "@/lib/config";
 import { tap } from "@/lib/motion";
 import { classConfusion, formatPeriod } from "@/lib/topics";
 import { ClassThermometer } from "./class-thermometer";
@@ -21,7 +21,18 @@ function Skeleton() {
 }
 
 export function TopicsView() {
-  const topics = useCourseTopics(DEMO_COURSE_ID);
+  return (
+    <CourseScope
+      title="Temas consultados"
+      description="Lo que tus estudiantes le preguntan al tutor, y dónde el grupo se está confundiendo."
+    >
+      {(course) => <TopicsBoard key={course.id} courseId={course.id} />}
+    </CourseScope>
+  );
+}
+
+function TopicsBoard({ courseId }: { courseId: string }) {
+  const topics = useCourseTopics(courseId);
   const data = topics.data;
 
   const ranked = data ? [...data.topics].sort((a, b) => b.question_count - a.question_count) : [];
@@ -32,13 +43,6 @@ export function TopicsView() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-3xl md:text-4xl">Temas consultados</h1>
-        <p className="max-w-prose text-sm text-muted">
-          Lo que tus estudiantes le preguntan al tutor, y dónde el grupo se está confundiendo.
-        </p>
-      </header>
-
       {topics.isPending && <Skeleton />}
 
       {topics.isError && (

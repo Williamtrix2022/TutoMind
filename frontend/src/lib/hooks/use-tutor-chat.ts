@@ -22,13 +22,28 @@ export interface ChatMessage {
 interface UseTutorChatOptions {
   courseId: string;
   level: StudentLevel;
+  /** The server refused the subject (request still pending, or access withdrawn). */
+  onAccessDenied?: (code: AccessDeniedCode) => void;
+}
+
+export type AccessDeniedCode = "enrollment_pending" | "not_enrolled";
+
+const ACCESS_DENIED_MESSAGES: Record<AccessDeniedCode, string> = {
+  enrollment_pending:
+    "Tu solicitud para esta materia aún espera la aprobación del docente. Podrás usar el tutor en cuanto la acepte.",
+  not_enrolled: "Ya no tienes acceso a esta materia. Pide a tu docente el código para volver a unirte.",
+};
+
+function accessDeniedCode(error: unknown): AccessDeniedCode | null {
+  if (!(error instanceof ApiError) || error.status !== 403) return null;
+  return error.code === "enrollment_pending" || error.code === "not_enrolled" ? error.code : null;
 }
 
 let messageCounter = 0;
 const nextId = () => `m${++messageCounter}`;
 
 /** Lógica de red del chat; los componentes solo pintan el estado. */
-export function useTutorChat({ courseId, level }: UseTutorChatOptions) {
+export function useTutorChat({ courseId, level, onAccessDenied }: UseTutorChatOptions) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [frustration, setFrustration] = useState<FrustrationSignal | null>(null);
   const [escalation, setEscalation] = useState<EscalationSignal | null>(null);
@@ -108,16 +123,21 @@ export function useTutorChat({ courseId, level }: UseTutorChatOptions) {
         }
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
-          const message =
-            error instanceof ApiError ? error.message : "Se perdió la conexión con el tutor. Inténtalo de nuevo.";
+          const denied = accessDeniedCode(error);
+          const message = denied
+            ? ACCESS_DENIED_MESSAGES[denied]
+            : error instanceof ApiError
+              ? error.message
+              : "Se perdió la conexión con el tutor. Inténtalo de nuevo.";
           patchAssistant(assistantId, (m) => ({ ...m, error: message }));
+          if (denied) onAccessDenied?.(denied);
         }
       } finally {
         controller.current = null;
         patchAssistant(assistantId, (m) => ({ ...m, streaming: false }));
       }
     },
-    [commit, courseId, level, patchAssistant],
+    [commit, courseId, level, onAccessDenied, patchAssistant],
   );
 
   const stop = useCallback(() => controller.current?.abort(), []);

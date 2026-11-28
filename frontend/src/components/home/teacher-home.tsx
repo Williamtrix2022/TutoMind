@@ -5,13 +5,13 @@ import Link from "next/link";
 import { ArrowUpRight, FileCheck2, FileClock, FileWarning, Flame } from "lucide-react";
 import type { ReactNode } from "react";
 import { useState } from "react";
+import { CourseScope } from "@/components/courses/course-scope";
 import { RiskDonut } from "@/components/risk/risk-donut";
 import { StudentAvatar } from "@/components/risk/student-avatar";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { Card } from "@/components/ui/card";
 import { useCourseRisk, useCourseTopics } from "@/lib/api/hooks/use-analytics";
 import { useCourseDocuments } from "@/lib/api/hooks/use-documents";
-import { DEMO_COURSE_ID } from "@/lib/config";
 import { spring, tap } from "@/lib/motion";
 import { useApp } from "@/lib/providers/app-providers";
 import { averageGrade, formatGrade, formatPercent, RISK_ORDER, RISK_STYLE, topRiskFactors } from "@/lib/risk";
@@ -43,8 +43,8 @@ function Pulse({ className }: { className: string }) {
   return <span className={`block animate-pulse rounded-2xl bg-line ${className}`} />;
 }
 
-function RiskTile() {
-  const risk = useCourseRisk(DEMO_COURSE_ID);
+function RiskTile({ courseId }: { courseId: string }) {
+  const risk = useCourseRisk(courseId);
   const [hovered, setHovered] = useState<RiskLevel | null>(null);
   const summary = risk.data?.summary;
   const attention = (risk.data?.students ?? [])
@@ -55,7 +55,7 @@ function RiskTile() {
   return (
     <Tile href="/riesgo" title="Riesgo académico" className="lg:col-span-2">
       {risk.isError ? (
-        <p className="text-sm text-muted">No pudimos cargar el riesgo del curso.</p>
+        <p className="text-sm text-muted">No pudimos cargar el riesgo de la materia.</p>
       ) : (
         <div className="grid items-center gap-6 sm:grid-cols-[10rem_minmax(0,1fr)]">
           <RiskDonut
@@ -115,8 +115,8 @@ function RiskTile() {
   );
 }
 
-function TopicsTile() {
-  const topics = useCourseTopics(DEMO_COURSE_ID);
+function TopicsTile({ courseId }: { courseId: string }) {
+  const topics = useCourseTopics(courseId);
   const list = topics.data?.topics ?? [];
   const score = classConfusion(list);
   const style = CONFUSION_STYLE[confusionLevel(score)];
@@ -174,8 +174,8 @@ function TopicsTile() {
   );
 }
 
-function FactorsTile() {
-  const risk = useCourseRisk(DEMO_COURSE_ID);
+function FactorsTile({ courseId }: { courseId: string }) {
+  const risk = useCourseRisk(courseId);
   const students = risk.data?.students;
   const factors = students ? topRiskFactors(students) : [];
   const grade = students ? averageGrade(students) : null;
@@ -224,15 +224,15 @@ function FactorsTile() {
   );
 }
 
-function DocumentsTile() {
-  const docs = useCourseDocuments(DEMO_COURSE_ID);
+function DocumentsTile({ courseId }: { courseId: string }) {
+  const docs = useCourseDocuments(courseId);
   const list = docs.data?.documents ?? [];
   const indexed = list.filter((d) => d.status === "indexed").length;
   const pending = list.filter((d) => d.status === "queued" || d.status === "processing").length;
   const failed = list.filter((d) => d.status === "failed").length;
 
   return (
-    <Tile href="/documentos" title="Documentos del curso">
+    <Tile href="/documentos" title="Documentos de la materia">
       {docs.isError ? (
         <p className="text-sm text-muted">No pudimos cargar los documentos.</p>
       ) : !docs.data ? (
@@ -276,22 +276,25 @@ export function TeacherHome() {
   const who = firstName(user?.name);
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-3">
+    <CourseScope
+      hero
+      eyebrow={
         <p className="inline-flex rounded-full bg-primary/15 px-3 py-1 text-sm font-semibold text-ink-primary">
           {greeting}
           {who && `, ${who}`}
         </p>
-        <h1 className="text-4xl leading-[1.05] md:text-5xl">Tu aula, de un vistazo</h1>
-        <p className="max-w-prose text-muted">Mira el riesgo de cada estudiante, entiende sus causas y actúa a tiempo.</p>
-      </header>
-
-      <div className="grid gap-5 lg:grid-cols-3">
-        <RiskTile />
-        <TopicsTile />
-        <FactorsTile />
-        <DocumentsTile />
-      </div>
-    </div>
+      }
+      title="Tu aula, de un vistazo"
+      description="Mira el riesgo de cada estudiante, entiende sus causas y actúa a tiempo."
+    >
+      {(course) => (
+        <div className="grid gap-5 lg:grid-cols-3">
+          <RiskTile courseId={course.id} />
+          <TopicsTile courseId={course.id} />
+          <FactorsTile courseId={course.id} />
+          <DocumentsTile courseId={course.id} />
+        </div>
+      )}
+    </CourseScope>
   );
 }

@@ -5,19 +5,19 @@ import { TriangleAlert, X } from "lucide-react";
 import { useCallback, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { useCourseDocuments } from "@/lib/api/hooks/use-documents";
-import { DEMO_COURSE_ID } from "@/lib/config";
 import { useDocumentUploads } from "@/lib/hooks/use-document-uploads";
 import { Dropzone } from "./dropzone";
 import { DocumentList } from "./document-list";
 import { UploadItem } from "./upload-item";
 
-export function DocumentsView() {
+/** Upload and list the documents of one subject. They feed the tutor of that subject only. */
+export function DocumentsView({ courseId }: { courseId: string }) {
   const [rejections, setRejections] = useState<string[]>([]);
   const [announcement, setAnnouncement] = useState("");
 
   const onUploaded = useCallback((filename: string) => setAnnouncement(`«${filename}» se subió correctamente.`), []);
-  const { entries, addFiles, remove, retry } = useDocumentUploads({ courseId: DEMO_COURSE_ID, onUploaded });
-  const documents = useCourseDocuments(DEMO_COURSE_ID);
+  const { entries, addFiles, remove, retry } = useDocumentUploads({ courseId, onUploaded });
+  const documents = useCourseDocuments(courseId);
 
   function handleFiles(files: File[]) {
     setAnnouncement("");
@@ -26,13 +26,6 @@ export function DocumentsView() {
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-3xl md:text-4xl">Documentos del curso</h1>
-        <p className="max-w-prose text-sm text-muted">
-          Lo que subas alimenta al tutor. Cada archivo tarda un momento en indexarse antes de poder usarse.
-        </p>
-      </header>
-
       <Dropzone onFiles={handleFiles} />
 
       {rejections.length > 0 && (

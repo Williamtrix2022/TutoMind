@@ -8,6 +8,8 @@ import { spring, tap } from "@/lib/motion";
 
 interface SupportBannerProps {
   escalation: EscalationSignal | null;
+  /** Owner of the subject: the request goes to their "Solicitudes" panel. */
+  teacherName?: string;
   disabled: boolean;
   onRequestHelp: () => void;
 }
@@ -17,7 +19,7 @@ interface SupportBannerProps {
  * estudiante sigue sin entender tras varias explicaciones, o su frustración persiste). Nada se envía
  * hasta que acepta; entonces el servidor registra la solicitud y devuelve su número.
  */
-export function SupportBanner({ escalation, disabled, onRequestHelp }: SupportBannerProps) {
+export function SupportBanner({ escalation, teacherName, disabled, onRequestHelp }: SupportBannerProps) {
   const [dismissed, setDismissed] = useState<EscalationSignal | null>(null);
   const ticket = escalation?.ticket_id ?? null;
   const showOffer = !ticket && escalation?.suggested === true && escalation !== dismissed;
@@ -40,7 +42,8 @@ export function SupportBanner({ escalation, disabled, onRequestHelp }: SupportBa
           <div className="space-y-0.5">
             <p className="font-semibold">Listo, tu docente ya tiene tu consulta</p>
             <p className="text-sm text-muted">
-              Solicitud #{ticket.slice(0, 8).toUpperCase()} registrada: la verá en su panel con nuestra conversación.
+              Solicitud #{ticket.slice(0, 8).toUpperCase()} registrada: {teacherName ?? "tu docente"} la verá en su panel
+              de solicitudes con nuestra conversación.
             </p>
           </div>
         </motion.div>

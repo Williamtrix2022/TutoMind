@@ -4,7 +4,6 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogoutButton } from "@/components/ui/logout-button";
-import { RoleSwitcher } from "@/components/ui/role-switcher";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useApp } from "@/lib/providers/app-providers";
 import { spring } from "@/lib/motion";
@@ -48,8 +47,6 @@ export function Sidebar() {
       </div>
 
       <div className="space-y-3">
-        <p className="px-1 text-xs font-medium text-muted">Rol de la demo</p>
-        <RoleSwitcher />
         <div className="flex items-center justify-between px-1 pt-1">
           <span className="text-sm font-medium text-muted">Apariencia</span>
           <ThemeToggle />

@@ -1,7 +1,7 @@
-import { DocumentsView } from "@/components/documents/documents-view";
+import { DocumentsScreen } from "@/components/documents/documents-screen";
 
 export const metadata = { title: "Documentos" };
 
 export default function DocumentsPage() {
-  return <DocumentsView />;
+  return <DocumentsScreen />;
 }

@@ -3,6 +3,52 @@ import type { components } from "@/lib/api/schema";
 type StudentRisk = components["schemas"]["StudentRisk"];
 type CourseTopicsResponse = components["schemas"]["CourseTopicsResponse"];
 type XaiFactor = components["schemas"]["XaiFactor"];
+type Course = components["schemas"]["Course"];
+
+/** Subject used by the local mocks. */
+export const MOCK_COURSE_ID = "c-calculo";
+
+/** Subjects as their owner sees them. */
+export const MOCK_TEACHER_COURSES: Course[] = [
+  {
+    id: MOCK_COURSE_ID,
+    name: "Cálculo Diferencial",
+    teacher_name: "Laura Gómez",
+    created_at: "2026-08-01T12:00:00Z",
+    join_code: "K7QM2XPA",
+    student_count: 8,
+    pending_count: 2,
+    document_count: 2,
+  },
+  {
+    id: "c-algebra",
+    name: "Álgebra Lineal",
+    teacher_name: "Laura Gómez",
+    created_at: "2026-08-03T12:00:00Z",
+    join_code: "R4TW9HNC",
+    student_count: 0,
+    pending_count: 0,
+    document_count: 0,
+  },
+];
+
+/** Subjects as a student sees them. */
+export const MOCK_STUDENT_COURSES: Course[] = [
+  {
+    id: MOCK_COURSE_ID,
+    name: "Cálculo Diferencial",
+    teacher_name: "Laura Gómez",
+    created_at: "2026-08-01T12:00:00Z",
+    enrollment_status: "approved",
+  },
+  {
+    id: "c-fisica",
+    name: "Física Mecánica",
+    teacher_name: "Mario Pérez",
+    created_at: "2026-08-02T12:00:00Z",
+    enrollment_status: "pending",
+  },
+];
 
 const UPDATED_AT = "2026-11-24T12:00:00Z";
 
@@ -120,7 +166,7 @@ export const MOCK_STUDENTS: StudentRisk[] = [
 ];
 
 export const MOCK_TOPICS: CourseTopicsResponse = {
-  course_id: "demo",
+  course_id: MOCK_COURSE_ID,
   period_start: "2026-11-17T00:00:00Z",
   period_end: "2026-11-24T00:00:00Z",
   topics: [
