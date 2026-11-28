@@ -6,9 +6,9 @@ import { CourseScope } from "@/components/courses/course-scope";
 import { Card } from "@/components/ui/card";
 import { useCourseTopics } from "@/lib/api/hooks/use-analytics";
 import { tap } from "@/lib/motion";
-import { classConfusion, formatPeriod } from "@/lib/topics";
+import { classConfusion, formatPeriod, NO_MATERIAL_TOPIC } from "@/lib/topics";
 import { ClassThermometer } from "./class-thermometer";
-import { AlertTopicCard, TopicRow } from "./topic-card";
+import { AlertTopicCard, CoverageGapCard, TopicRow } from "./topic-card";
 
 function Skeleton() {
   return (
@@ -36,8 +36,11 @@ function TopicsBoard({ courseId }: { courseId: string }) {
   const data = topics.data;
 
   const ranked = data ? [...data.topics].sort((a, b) => b.question_count - a.question_count) : [];
-  const alerts = ranked.filter((t) => t.confusion_alert);
-  const rest = ranked.filter((t) => !t.confusion_alert);
+  // "Sin material" is not a topic of the subject but a gap in its documents: it gets its own card.
+  const gap = ranked.find((t) => t.topic === NO_MATERIAL_TOPIC);
+  const covered = ranked.filter((t) => t.topic !== NO_MATERIAL_TOPIC);
+  const alerts = covered.filter((t) => t.confusion_alert);
+  const rest = covered.filter((t) => !t.confusion_alert);
   const maxQuestions = Math.max(1, ...ranked.map((t) => t.question_count));
   const totalQuestions = ranked.reduce((sum, t) => sum + t.question_count, 0);
 
@@ -92,6 +95,8 @@ function TopicsBoard({ courseId }: { courseId: string }) {
               </ul>
             </section>
           )}
+
+          {gap && <CoverageGapCard topic={gap} courseId={courseId} />}
 
           {rest.length > 0 && (
             <section aria-labelledby="rest-title">

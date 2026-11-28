@@ -4,6 +4,9 @@ import type { components } from "@/lib/api/schema";
 
 type TopicStat = components["schemas"]["TopicStat"];
 
+/** Questions the tutor could not answer with the subject's documents (server topic name). */
+export const NO_MATERIAL_TOPIC = "Sin material";
+
 export type ConfusionLevel = "high" | "medium" | "low";
 
 interface ConfusionStyle {

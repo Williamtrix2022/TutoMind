@@ -15,7 +15,7 @@ import { useCourseDocuments } from "@/lib/api/hooks/use-documents";
 import { spring, tap } from "@/lib/motion";
 import { useApp } from "@/lib/providers/app-providers";
 import { averageGrade, formatGrade, formatPercent, RISK_ORDER, RISK_STYLE, topRiskFactors } from "@/lib/risk";
-import { CONFUSION_STYLE, classConfusion, confusionLevel } from "@/lib/topics";
+import { CONFUSION_STYLE, classConfusion, confusionLevel, NO_MATERIAL_TOPIC } from "@/lib/topics";
 import type { RiskLevel } from "@/lib/types";
 import { firstName, useGreeting } from "./greeting";
 
@@ -121,7 +121,7 @@ function TopicsTile({ courseId }: { courseId: string }) {
   const score = classConfusion(list);
   const style = CONFUSION_STYLE[confusionLevel(score)];
   const Icon = style.icon;
-  const hottest = list.filter((t) => t.confusion_alert).sort((a, b) => b.confusion_score - a.confusion_score)[0];
+  const hottest = list.filter((t) => t.confusion_alert && t.topic !== NO_MATERIAL_TOPIC).sort((a, b) => b.confusion_score - a.confusion_score)[0];
 
   return (
     <Tile href="/temas" title="Termómetro del aula">

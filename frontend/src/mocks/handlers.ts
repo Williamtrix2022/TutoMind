@@ -12,7 +12,7 @@ import {
   updateCourse,
 } from "./courses-store";
 import { addDocument, listDocuments, removeDocument } from "./documents-store";
-import { MOCK_HELP_REPLY, MOCK_STUDENTS, MOCK_TOPICS, MOCK_TUTOR_REPLY } from "./fixtures";
+import { MOCK_HELP_REPLY, MOCK_STUDENTS, MOCK_TICKET_MESSAGES, MOCK_TICKETS, MOCK_TOPICS, MOCK_TUTOR_REPLY } from "./fixtures";
 
 type LoginRequest = components["schemas"]["LoginRequest"];
 type RegisterRequest = components["schemas"]["RegisterRequest"];
@@ -22,6 +22,11 @@ type EnrollmentListResponse = components["schemas"]["EnrollmentListResponse"];
 type EnrollmentDecision = components["schemas"]["EnrollmentDecision"];
 type NamedRequest = components["schemas"]["CourseCreateRequest"];
 type JoinCourseRequest = components["schemas"]["JoinCourseRequest"];
+
+type TicketUpdate = components["schemas"]["TicketUpdate"];
+type TicketStatus = components["schemas"]["TicketStatus"];
+
+const tickets = MOCK_TICKETS.map((t) => ({ ...t }));
 
 const notFound = (message: string) => HttpResponse.json({ code: "not_found", message }, { status: 404 });
 type LoginResponse = components["schemas"]["LoginResponse"];
@@ -276,6 +281,28 @@ export const handlers = [
     };
     await delay(400);
     return HttpResponse.json(response);
+  }),
+
+  http.get("*/api/v1/tickets", async ({ request }) => {
+    const status = new URL(request.url).searchParams.get("status") as TicketStatus | null;
+    await delay(250);
+    return HttpResponse.json({ tickets: status ? tickets.filter((t) => t.status === status) : tickets });
+  }),
+
+  http.get("*/api/v1/tickets/:ticketId", async ({ params }) => {
+    const ticket = tickets.find((t) => t.ticket_id === params.ticketId);
+    await delay(250);
+    return ticket ? HttpResponse.json({ ticket, messages: MOCK_TICKET_MESSAGES }) : notFound("La solicitud no existe.");
+  }),
+
+  http.patch("*/api/v1/tickets/:ticketId", async ({ params, request }) => {
+    const body = (await request.json()) as TicketUpdate;
+    const ticket = tickets.find((t) => t.ticket_id === params.ticketId);
+    if (!ticket) return notFound("La solicitud no existe.");
+    ticket.status = body.status;
+    ticket.resolved_at = body.status === "resolved" ? new Date().toISOString() : null;
+    await delay(250);
+    return HttpResponse.json(ticket);
   }),
 
   http.get("*/api/v1/analytics/courses/:courseId/topics", async ({ params }) => {

@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { useApp } from "@/lib/providers/app-providers";
 
-const TEACHER_ROUTES = ["/riesgo", "/temas", "/materias", "/documentos"];
+const TEACHER_ROUTES = ["/riesgo", "/temas", "/materias", "/solicitudes", "/documentos"];
 
 /**
  * Oculta las vistas docentes a estudiantes. Es una guarda de UX:
