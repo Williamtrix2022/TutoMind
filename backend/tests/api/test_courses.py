@@ -217,3 +217,37 @@ class TestOwnershipEverywhere:
     def test_only_the_owner_can_read_the_subject(self, api, teacher, other_teacher, auth, path):
         assert api.get(path, headers=auth(teacher)).status_code == 200
         assert api.get(path, headers=auth(other_teacher)).status_code == 403
+
+
+class TestCodeCollision:
+    """Two subjects can never share a code, even if the random generator repeats one."""
+
+    @pytest.fixture
+    def repeats_once(self, monkeypatch):
+        import app.services.courses as courses_module
+
+        codes = iter(["TAKEN222", "FRESH333", "FRESH444"])
+        monkeypatch.setattr(courses_module, "generate_join_code", lambda: next(codes))
+
+    def test_creating_retries_with_another_code(self, api, session, teacher, auth, repeats_once):
+        session.add(Course(id="other", name="Otra", teacher_id="t1", join_code="TAKEN222"))
+        session.flush()
+
+        response = create(api, auth(teacher))
+
+        assert response.status_code == 201
+        assert response.json()["join_code"] == "FRESH333"
+
+    def test_regenerating_retries_with_another_code(self, api, session, teacher, auth, monkeypatch):
+        import app.services.courses as courses_module
+
+        session.add(Course(id="other", name="Otra", teacher_id="t1", join_code="TAKEN222"))
+        session.flush()
+        course = create(api, auth(teacher)).json()
+        codes = iter(["TAKEN222", "FRESH555"])
+        monkeypatch.setattr(courses_module, "generate_join_code", lambda: next(codes))
+
+        response = api.post(f"/api/v1/courses/{course['id']}/join-code", headers=auth(teacher))
+
+        assert response.status_code == 200
+        assert response.json()["join_code"] == "FRESH555"

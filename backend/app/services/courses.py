@@ -27,11 +27,17 @@ def clean_name(raw: str) -> str:
 
 
 def _with_fresh_code(session: Session, course: Course) -> Course:
-    """Assign a code that no other subject uses. A collision is astronomically rare but possible."""
+    """Assign a code that no other subject uses. A collision is astronomically rare but possible.
+
+    The change and the flush happen inside the savepoint: `begin_nested()` flushes whatever is
+    already pending *before* opening it, so a colliding write made outside would poison the whole
+    transaction instead of being retried.
+    """
     for _ in range(_CODE_ATTEMPTS):
-        course.join_code = generate_join_code()
         try:
             with session.begin_nested():
+                course.join_code = generate_join_code()
+                session.add(course)
                 session.flush()
             return course
         except IntegrityError:
@@ -41,7 +47,6 @@ def _with_fresh_code(session: Session, course: Course) -> Course:
 
 def create_course(session: Session, teacher: User, name: str) -> Course:
     course = Course(name=clean_name(name), teacher_id=teacher.id)
-    session.add(course)
     return _with_fresh_code(session, course)
 
 

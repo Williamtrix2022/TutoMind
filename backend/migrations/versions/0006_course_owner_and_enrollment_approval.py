@@ -9,6 +9,7 @@ Data: the teacher who was enrolled in each course becomes its owner (`teacher_id
 course ids were Moodle ids: they are copied to `moodle_course_id`.
 """
 
+import logging
 import secrets
 
 import sqlalchemy as sa
@@ -50,6 +51,22 @@ def upgrade() -> None:
     )
     op.add_column("support_tickets", sa.Column("resolved_at", sa.DateTime(timezone=True)))
 
+    # One owner per subject: if a course had several enrolled teachers, say who loses access.
+    bind = op.get_bind()
+    for course_id, teachers in bind.execute(
+        sa.text(
+            "SELECT e.course_id, array_agg(e.user_id ORDER BY e.user_id) FROM enrollments e "
+            "JOIN users u ON u.id = e.user_id WHERE u.role = 'teacher' "
+            "GROUP BY e.course_id HAVING count(*) > 1"
+        )
+    ).all():
+        logging.getLogger("alembic.runtime.migration").warning(
+            "Course %s had several teachers %s; %s becomes the owner, the others lose access.",
+            course_id,
+            teachers,
+            teachers[0],
+        )
+
     op.execute(
         """
         UPDATE courses c SET teacher_id = (
@@ -69,7 +86,6 @@ def upgrade() -> None:
     )
     op.execute("UPDATE courses SET moodle_course_id = id WHERE id ~ '^[0-9]+$'")
 
-    bind = op.get_bind()
     used: set[str] = set()
     for (course_id,) in bind.execute(sa.text("SELECT id FROM courses")).all():
         code = _code()
