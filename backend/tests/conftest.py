@@ -53,12 +53,12 @@ def make_user(session: Session):  # noqa: F811
         user_id: str = "u1",
         role: str = "student",
         email: str | None = None,
-        password: str = "demo12345",
+        password: str = "clave12345",
     ) -> User:
         user = User(
             id=user_id,
             name=f"Usuario {user_id}",
-            email=email or f"{user_id}@tutomind.demo",
+            email=email or f"{user_id}@tutomind.dev",
             role=role,
             password_hash=hash_password(password),
         )

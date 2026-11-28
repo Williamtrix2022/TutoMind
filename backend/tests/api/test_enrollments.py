@@ -140,7 +140,7 @@ class TestTeacherReview:
         TypeAdapter(EnrollmentListResponse).validate_python(body)
         assert body["enrollments"][0]["status"] == "pending"
         assert {e["student_id"] for e in body["enrollments"]} == {"s6", "s7", "s8"}
-        assert body["enrollments"][0]["email"] == "s7@tutomind.demo"
+        assert body["enrollments"][0]["email"] == "s7@tutomind.dev"
 
     def test_the_list_can_be_filtered_by_status(
         self, api, session, subject, make_user, auth, teacher

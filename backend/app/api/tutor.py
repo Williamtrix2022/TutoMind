@@ -53,7 +53,7 @@ async def stream_tutor_chat(
     settings: Settings = Depends(get_settings),
 ) -> EventStreamResponse:
     question = validate_request(body)
-    await run_in_threadpool(course_for_student, session, user, body.course_id)
+    course = await run_in_threadpool(course_for_student, session, user, body.course_id)
 
     query_vector = None
     if not body.request_human_help:  # a canned reply needs no retrieval
@@ -63,7 +63,7 @@ async def stream_tutor_chat(
             # Without the search there is no material to answer from: the tutor says so.
             logger.exception("Embedding the question failed; the material cannot be searched")
 
-    course_url = moodle_course_url(settings, body.course_id)
+    course_url = moodle_course_url(settings, course.moodle_course_id)
     turn = await run_in_threadpool(
         prepare_turn,
         session,

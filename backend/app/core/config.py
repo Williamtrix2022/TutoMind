@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     retrieval_max_distance: float = 0.65
     retrieval_margin: float = 0.12
 
-    # Moodle Web Services. Empty = no Moodle: simulated demo data is used (services/moodle.py).
+    # Moodle Web Services. Empty = no Moodle (simulated data only in development).
     moodle_base_url: str = ""
     moodle_token: str = ""
 

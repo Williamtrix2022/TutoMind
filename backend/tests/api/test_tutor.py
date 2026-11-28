@@ -248,7 +248,7 @@ class TestMoodleLinks:
 
     @pytest.fixture
     def moodle_course(self, session, student):
-        session.add(Course(id="101", name="Cálculo (Moodle)"))
+        session.add(Course(id="101", name="Cálculo (Moodle)", moodle_course_id="101"))
         session.flush()
         session.add(Enrollment(course_id="101", user_id=student.id, status="approved"))
         session.flush()

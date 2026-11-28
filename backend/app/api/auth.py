@@ -37,7 +37,7 @@ def login(
 ) -> LoginResponse:
     row = session.scalar(select(UserRow).where(func.lower(UserRow.email) == body.email.lower()))
     password_ok = verify_password(body.password, row.password_hash if row else _DUMMY_HASH)
-    # `role` is demo-only: it can confirm the account's role, never grant another one.
+    # `role` is deprecated: it can confirm the account's role, never grant another one.
     role_ok = row is not None and (body.role is None or body.role == row.role)
     if row is None or not password_ok or not role_ok:
         raise _invalid_credentials()

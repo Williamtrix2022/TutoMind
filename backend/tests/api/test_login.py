@@ -6,17 +6,17 @@ from app.schemas import LoginResponse
 from tests.conftest import TEST_SECRET
 
 LOGIN = "/api/v1/auth/login"
-PASSWORD = "demo12345"
+PASSWORD = "clave12345"
 
 
-def login(api, email="u1@tutomind.demo", password=PASSWORD, **extra):
+def login(api, email="u1@tutomind.dev", password=PASSWORD, **extra):
     return api.post(LOGIN, json={"email": email, "password": password, **extra})
 
 
 def test_valid_credentials_return_a_contract_valid_session(api, make_user):
-    make_user("t1", role="teacher", email="docente@tutomind.demo")
+    make_user("t1", role="teacher", email="docente@tutomind.dev")
 
-    response = login(api, email="docente@tutomind.demo")
+    response = login(api, email="docente@tutomind.dev")
 
     assert response.status_code == 200
     body = response.json()
@@ -26,7 +26,7 @@ def test_valid_credentials_return_a_contract_valid_session(api, make_user):
     assert body["user"] == {
         "id": "t1",
         "name": "Usuario t1",
-        "email": "docente@tutomind.demo",
+        "email": "docente@tutomind.dev",
         "role": "teacher",
     }
 
@@ -40,7 +40,7 @@ def test_response_never_leaks_the_password_hash(api, make_user):
 def test_token_carries_subject_role_and_expiry(api, make_user):
     make_user("s1", role="student")
 
-    body = login(api, email="s1@tutomind.demo").json()
+    body = login(api, email="s1@tutomind.dev").json()
 
     claims = jwt.decode(body["access_token"], TEST_SECRET, algorithms=["HS256"])
     assert claims["sub"] == "s1" and claims["role"] == "student"
@@ -48,9 +48,9 @@ def test_token_carries_subject_role_and_expiry(api, make_user):
 
 
 def test_email_is_case_insensitive(api, make_user):
-    make_user(email="ana@tutomind.demo")
+    make_user(email="ana@tutomind.dev")
 
-    assert login(api, email="ANA@Tutomind.DEMO").status_code == 200
+    assert login(api, email="ANA@Tutomind.DEV").status_code == 200
 
 
 def test_wrong_password_is_401_invalid_credentials(api, make_user):
@@ -67,7 +67,7 @@ def test_unknown_email_is_indistinguishable_from_wrong_password(api, make_user):
     make_user()
 
     wrong_password = login(api, password="incorrecta")
-    unknown_user = login(api, email="nadie@tutomind.demo")
+    unknown_user = login(api, email="nadie@tutomind.dev")
 
     assert unknown_user.status_code == wrong_password.status_code == 401
     assert unknown_user.json() == wrong_password.json()
@@ -81,13 +81,13 @@ def test_unknown_email_still_pays_the_hashing_cost(api, monkeypatch):
     real = auth_module.verify_password
     monkeypatch.setattr(auth_module, "verify_password", lambda *a: calls.append(a) or real(*a))
 
-    login(api, email="nadie@tutomind.demo")
+    login(api, email="nadie@tutomind.dev")
 
     assert len(calls) == 1
 
 
 def test_requested_role_must_match_the_account(api, make_user):
-    """`role` is demo-only: asking for another role than the account has must not grant it."""
+    """`role` is deprecated: asking for another role than the account has must not grant it."""
     make_user(role="student")
 
     response = login(api, role="teacher")
