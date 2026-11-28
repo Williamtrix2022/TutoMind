@@ -49,6 +49,7 @@ class TopicStat(BaseModel):
     confusion_score: float = Field(ge=0, le=1)
     confusion_alert: bool
     sample_questions: list[str] | None = None
+    recommendation: str | None = None  # what the teacher can do about this topic
 
 
 class CourseTopicsResponse(BaseModel):

@@ -11,13 +11,32 @@ from app.schemas.analytics import (
     TopicStat,
     XaiFactor,
 )
-from app.schemas.auth import LoginRequest, LoginResponse, User
+from app.schemas.auth import LoginRequest, LoginResponse, RegisterRequest, User
 from app.schemas.common import ErrorResponse, Role
+from app.schemas.courses import (
+    Course,
+    CourseCreateRequest,
+    CourseListResponse,
+    CourseUpdateRequest,
+    Enrollment,
+    EnrollmentDecision,
+    EnrollmentListResponse,
+    EnrollmentStatus,
+    JoinCourseRequest,
+)
 from app.schemas.documents import (
     CourseDocument,
     DocumentListResponse,
     DocumentStatus,
     DocumentUploadResponse,
+)
+from app.schemas.tickets import (
+    Ticket,
+    TicketDetail,
+    TicketListResponse,
+    TicketMessage,
+    TicketStatus,
+    TicketUpdate,
 )
 from app.schemas.tutor import (
     ChatMessage,
@@ -59,10 +78,42 @@ CONTRACT_TYPES: dict[str, Any] = {
     "CourseRiskResponse": CourseRiskResponse,
     "TopicStat": TopicStat,
     "CourseTopicsResponse": CourseTopicsResponse,
+    "RegisterRequest": RegisterRequest,
+    "EnrollmentStatus": EnrollmentStatus,
+    "Course": Course,
+    "CourseListResponse": CourseListResponse,
+    "CourseCreateRequest": CourseCreateRequest,
+    "CourseUpdateRequest": CourseUpdateRequest,
+    "JoinCourseRequest": JoinCourseRequest,
+    "Enrollment": Enrollment,
+    "EnrollmentListResponse": EnrollmentListResponse,
+    "EnrollmentDecision": EnrollmentDecision,
+    "TicketStatus": TicketStatus,
+    "Ticket": Ticket,
+    "TicketListResponse": TicketListResponse,
+    "TicketMessage": TicketMessage,
+    "TicketDetail": TicketDetail,
+    "TicketUpdate": TicketUpdate,
 }
 
 __all__ = [
     "CONTRACT_TYPES",
+    "Course",
+    "CourseCreateRequest",
+    "CourseListResponse",
+    "CourseUpdateRequest",
+    "Enrollment",
+    "EnrollmentDecision",
+    "EnrollmentListResponse",
+    "EnrollmentStatus",
+    "JoinCourseRequest",
+    "RegisterRequest",
+    "Ticket",
+    "TicketDetail",
+    "TicketListResponse",
+    "TicketMessage",
+    "TicketStatus",
+    "TicketUpdate",
     "ChatMessage",
     "CourseDocument",
     "CourseRiskResponse",
