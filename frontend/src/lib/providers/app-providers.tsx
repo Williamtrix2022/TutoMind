@@ -19,9 +19,8 @@ export type AuthStatus = "loading" | "authenticated" | "anonymous";
 interface AppState {
   theme: Theme;
   toggleTheme: () => void;
-  /** Rol activo de la interfaz. Es de UX: la autorización real la hace el backend. */
+  /** Role of the signed-in account (UX only: the backend enforces authorization). */
   role: Role;
-  setRole: (role: Role) => void;
   user: User | null;
   authStatus: AuthStatus;
   signIn: (response: LoginResponse) => void;
@@ -31,7 +30,6 @@ interface AppState {
 const AppContext = createContext<AppState | null>(null);
 
 const THEME_KEY = "tm-theme";
-const ROLE_KEY = "tm-role";
 const USER_KEY = "tm-user";
 
 function readStorage(key: string): string | null {
@@ -74,7 +72,6 @@ export function AppProviders({ children }: { children: ReactNode }) {
     () => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: shouldRetry, retryDelay } } }),
   );
   const [theme, setTheme] = useState<Theme>("dark");
-  const [role, setRoleState] = useState<Role>("student");
   const [user, setUser] = useState<User | null>(null);
   const [authStatus, setAuthStatus] = useState<AuthStatus>("loading");
 
@@ -82,9 +79,6 @@ export function AppProviders({ children }: { children: ReactNode }) {
   useEffect(() => {
     const applied = document.documentElement.dataset.theme;
     if (applied === "light" || applied === "dark") setTheme(applied);
-
-    const storedRole = readStorage(ROLE_KEY);
-    if (storedRole === "student" || storedRole === "teacher") setRoleState(storedRole);
 
     let restored: User | null = null;
     const raw = readStorage(USER_KEY);
@@ -98,7 +92,6 @@ export function AppProviders({ children }: { children: ReactNode }) {
     }
     if (restored) {
       setUser(restored);
-      setRoleState(restored.role);
       setAuthStatus("authenticated");
     } else {
       setToken(null);
@@ -120,21 +113,15 @@ export function AppProviders({ children }: { children: ReactNode }) {
     setTheme(next);
   }, [theme]);
 
-  const setRole = useCallback((next: Role) => {
-    writeStorage(ROLE_KEY, next);
-    setRoleState(next);
+  const signIn = useCallback((response: LoginResponse) => {
+    setToken(response.access_token);
+    writeStorage(USER_KEY, JSON.stringify(response.user));
+    setUser(response.user);
+    setAuthStatus("authenticated");
   }, []);
 
-  const signIn = useCallback(
-    (response: LoginResponse) => {
-      setToken(response.access_token);
-      writeStorage(USER_KEY, JSON.stringify(response.user));
-      setUser(response.user);
-      setRole(response.user.role);
-      setAuthStatus("authenticated");
-    },
-    [setRole],
-  );
+  // The role comes only from the signed-in account.
+  const role: Role = user?.role ?? "student";
 
   const signOut = useCallback(() => {
     setToken(null);
@@ -151,8 +138,8 @@ export function AppProviders({ children }: { children: ReactNode }) {
   }, [signOut]);
 
   const value = useMemo(
-    () => ({ theme, toggleTheme, role, setRole, user, authStatus, signIn, signOut }),
-    [theme, toggleTheme, role, setRole, user, authStatus, signIn, signOut],
+    () => ({ theme, toggleTheme, role, user, authStatus, signIn, signOut }),
+    [theme, toggleTheme, role, user, authStatus, signIn, signOut],
   );
 
   return (

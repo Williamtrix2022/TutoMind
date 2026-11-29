@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 import Link from "next/link";
 import { ArrowUpRight, LifeBuoy } from "lucide-react";
+import { StudentCourses } from "@/components/courses/student-courses";
 import { Card } from "@/components/ui/card";
 import { useApp } from "@/lib/providers/app-providers";
 import { spring, tap } from "@/lib/motion";
@@ -42,6 +43,7 @@ export function StudentHome() {
       <TutorHero name={user?.name} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-6">
+          <StudentCourses />
           <GuideSteps />
           <HelpTile />
         </div>

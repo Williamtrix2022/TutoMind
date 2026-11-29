@@ -14,8 +14,8 @@ const withAuth: Middleware = {
     return request;
   },
   onResponse({ request, response }) {
-    // Un 401 en el login es "credenciales incorrectas", no sesión vencida.
-    if (response.status === 401 && !request.url.includes("/auth/login")) notifyUnauthorized();
+    // A 401 from login or register means "wrong credentials", not an expired session.
+    if (response.status === 401 && !request.url.includes("/auth/")) notifyUnauthorized();
     return response;
   },
 };

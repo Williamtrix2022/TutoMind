@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { Card } from "@/components/ui/card";
 import { useApp } from "@/lib/providers/app-providers";
 
-const TEACHER_ROUTES = ["/riesgo", "/temas", "/documentos"];
+const TEACHER_ROUTES = ["/riesgo", "/temas", "/materias", "/solicitudes", "/documentos"];
 
 /**
  * Oculta las vistas docentes a estudiantes. Es una guarda de UX:
@@ -28,7 +28,7 @@ export function RoleGuard({ children }: { children: ReactNode }) {
           <Lock className="size-6" aria-hidden />
         </span>
         <p className="max-w-prose text-muted">
-          Esta sección es para docentes. Cambia el rol de la demo a Docente o vuelve al inicio.
+          Esta sección es solo para cuentas de docente. Vuelve al inicio para seguir con lo tuyo.
         </p>
         <Link
           href="/"
