@@ -3,9 +3,11 @@
 import { motion } from "motion/react";
 import { LifeBuoy, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { CoursePicker } from "@/components/courses/course-picker";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { DEMO_COURSE_ID } from "@/lib/config";
+import type { Course } from "@/lib/api/hooks/use-courses";
 import { useTutorChat } from "@/lib/hooks/use-tutor-chat";
+import type { AccessDeniedCode } from "@/lib/hooks/use-tutor-chat";
 import { TUTOR_SUGGESTIONS } from "@/lib/tutor-suggestions";
 import { spring, tap } from "@/lib/motion";
 import type { StudentLevel } from "@/lib/types";
@@ -20,12 +22,30 @@ const LEVELS: { value: StudentLevel; label: string }[] = [
   { value: "advanced", label: "Avanzado" },
 ];
 
-export function TutorChat({ initialQuestion }: { initialQuestion?: string }) {
+interface TutorChatProps {
+  initialQuestion?: string;
+  /** The subject the tutor answers from, among the student's approved subjects. */
+  course: Course;
+  courses: Course[];
+  onCourseChange: (courseId: string) => void;
+  onAccessDenied: (code: AccessDeniedCode) => void;
+}
+
+export function TutorChat({ initialQuestion, course, courses, onCourseChange, onAccessDenied }: TutorChatProps) {
   const [level, setLevel] = useState<StudentLevel>("basic");
   const { messages, isStreaming, frustration, escalation, send, stop, requestHelp, reset } = useTutorChat({
-    courseId: DEMO_COURSE_ID,
+    courseId: course.id,
     level,
+    onAccessDenied,
   });
+
+  // A conversation belongs to one subject: switching subjects starts a new one.
+  const shownCourse = useRef(course.id);
+  useEffect(() => {
+    if (shownCourse.current === course.id) return;
+    shownCourse.current = course.id;
+    reset();
+  }, [course.id, reset]);
   const calm = frustration?.detected === true;
   const helpRequested = Boolean(escalation?.ticket_id);
   // La oferta del docente solo aparece cuando el servidor la sugiere; el botón sutil cubre "varios intentos".
@@ -65,11 +85,14 @@ export function TutorChat({ initialQuestion }: { initialQuestion?: string }) {
   return (
     <div className="flex min-h-[calc(100dvh-9rem)] flex-col md:min-h-[calc(100dvh-4rem)]">
       <header className="flex flex-wrap items-end justify-between gap-4 pb-6">
-        <div className="space-y-1">
-          <h1 className="text-3xl md:text-4xl">Tutor</h1>
-          <p className="max-w-prose text-sm text-muted">
-            Te explico con claridad, con el material de tu curso y con ejemplos, hasta que lo entiendas.
-          </p>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <h1 className="text-3xl md:text-4xl">Tutor</h1>
+            <p className="max-w-prose text-sm text-muted">
+              Te explico con el material que tu docente subió a la materia, con ejemplos, hasta que lo entiendas.
+            </p>
+          </div>
+          <CoursePicker courses={courses} value={course.id} onChange={onCourseChange} />
         </div>
         <div className="flex items-center gap-2">
           <SegmentedControl
@@ -150,6 +173,7 @@ export function TutorChat({ initialQuestion }: { initialQuestion?: string }) {
       <div className="sticky bottom-[calc(6rem+env(safe-area-inset-bottom))] z-30 mt-6 bg-gradient-to-t from-canvas from-75% to-transparent pt-8 md:bottom-0 md:pb-4">
         <SupportBanner
           escalation={escalation}
+          teacherName={course.teacher_name}
           disabled={isStreaming}
           onRequestHelp={() => void requestHelp()}
         />

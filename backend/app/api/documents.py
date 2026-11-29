@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Form, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,7 +12,7 @@ from app.db.models import Document, User
 from app.db.session import SessionFactory, get_session, get_session_factory
 from app.schemas import CourseDocument, DocumentListResponse, DocumentUploadResponse, ErrorResponse
 from app.schemas.documents import DOCX_MIME, PDF_MIME, PPTX_MIME
-from app.services.ingestion import ingest_document
+from app.services.ingestion import STALE_AFTER, fail_stale_documents, ingest_document
 from app.services.llm import LLMClient, get_llm_client
 
 router = APIRouter(prefix="/api/v1/courses", tags=["documents"])
@@ -120,6 +120,30 @@ def upload_document(
     )
 
 
+@router.delete(
+    "/{course_id}/documents/{document_id}",
+    operation_id="deleteCourseDocument",
+    summary="Eliminar un documento de la materia",
+    status_code=204,
+    response_class=Response,
+    responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse},
+               404: {"model": ErrorResponse}},
+)  # fmt: skip
+def delete_document(
+    course_id: str,
+    document_id: str,
+    user: User = Depends(require_role("teacher")),
+    session: Session = Depends(get_session),
+) -> Response:
+    course_for_teacher(session, user, course_id)
+    document = session.get(Document, document_id)
+    if document is None or document.course_id != course_id:
+        raise ApiError(404, "not_found", "El documento no existe en esta materia.")
+    session.delete(document)  # its chunks go with it (ON DELETE CASCADE): the tutor stops using it
+    session.commit()
+    return Response(status_code=204)
+
+
 @router.get(
     "/{course_id}/documents",
     operation_id="listCourseDocuments",
@@ -133,6 +157,9 @@ def list_documents(
     session: Session = Depends(get_session),
 ) -> DocumentListResponse:
     course_for_teacher(session, user, course_id)
+    # A job lost to a restart would show "processing" forever: turn it into a clear failure.
+    if fail_stale_documents(session, datetime.now(UTC), STALE_AFTER, course_id):
+        session.commit()
     rows = session.scalars(
         select(Document).where(Document.course_id == course_id).order_by(Document.created_at.desc())
     ).all()

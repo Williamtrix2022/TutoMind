@@ -37,7 +37,7 @@ def world(session):
         )
     session.flush()
     for user_id in ("s1", "s2", "t1"):
-        session.add(Enrollment(course_id="101", user_id=user_id))
+        session.add(Enrollment(course_id="101", user_id=user_id, status="approved"))
     session.flush()
     return session
 
@@ -168,15 +168,15 @@ def test_run_sync_without_moodle_configured_uses_the_labelled_simulation(world):
     from app.core.config import Settings
     from app.services.moodle_sync import run_sync
 
-    world.add(Course(id="demo", name="Demo"))
+    world.add(Course(id="curso-ejemplo", name="Ejemplo"))
     world.flush()
-    for email, user_id in [("ana@tutomind.demo", "s9"), ("luis@tutomind.demo", "s8")]:
+    for email, user_id in [("ana@tutomind.dev", "s9"), ("luis@tutomind.dev", "s8")]:
         world.add(User(id=user_id, name=user_id, email=email, password_hash="h", role="student"))
         world.flush()
-        world.add(Enrollment(course_id="demo", user_id=user_id))
+        world.add(Enrollment(course_id="curso-ejemplo", user_id=user_id, status="approved"))
     world.flush()
 
-    result = run_sync(world, Settings(_env_file=None), "demo", NOW)
+    result = run_sync(world, Settings(_env_file=None), "curso-ejemplo", NOW)
 
     assert result.source == "simulated"
     assert (
@@ -214,3 +214,13 @@ def test_a_real_sync_does_not_delete_simulated_data(world):
     sync_course(world, FakeMoodle([event("s1@uni.edu", "login", 4)]), "101", NOW)
 
     assert sorted(row[4] for row in stored(world)) == ["moodle", "simulated"]
+
+
+def test_a_subject_linked_to_moodle_is_fetched_with_its_moodle_id(world):
+    world.add(Course(id="abc", name="Vinculada", moodle_course_id="777"))
+    world.flush()
+    client = FakeMoodle([])
+
+    sync_course(world, client, "abc", NOW)
+
+    assert client.requested == ["777"]

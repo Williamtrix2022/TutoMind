@@ -13,7 +13,7 @@ from app.db.models import (
 )
 from app.schemas import TutorStreamEvent
 from app.services.embeddings import HashingEmbedder
-from app.services.llm import get_llm_client
+from app.services.llm import LLMError, get_llm_client
 from app.services.retrieval import Relevance
 from app.services.tutor_prompt import (
     EMPATHY_MARKER,
@@ -30,6 +30,17 @@ EMBEDDER = HashingEmbedder(1024)
 @pytest.fixture
 def student(make_user):
     return make_user("s1", role="student")
+
+
+@pytest.fixture(autouse=True)
+def course_material(request, session):
+    """The tutor answers only from the subject's documents, so most tests need one in c1."""
+    if request.node.get_closest_marker("no_default_material"):
+        return
+    if session.get(Course, "c1") is None:
+        session.add(Course(id="c1", name="Cálculo"))
+        session.flush()
+    add_material(session, "c1", "dgen", "Apuntes del curso", "material general de la materia")
 
 
 @pytest.fixture
@@ -85,7 +96,7 @@ class TestStreaming:
         assert response.headers["content-type"].startswith("text/event-stream")
         assert response.headers["cache-control"] == "no-cache"
         events = parse_sse(response.text)
-        assert types(events) == ["token", "token", "done"]
+        assert types(events) == ["token", "token", "sources", "done"]
         assert "".join(e["content"] for e in events if e["type"] == "token") == "Hola mundo"
 
     def test_every_event_matches_the_contract(self, api, student, auth, spy):
@@ -136,6 +147,7 @@ class TestStreaming:
         assert (stored[0].role, stored[0].topic) == ("user", "Guía de derivadas")
         assert stored[1].topic is None  # the tutor's reply has no topic
 
+    @pytest.mark.no_default_material
     def test_a_question_the_material_does_not_cover_is_filed_under_other_topics(
         self, api, session, student, auth, spy
     ):
@@ -143,7 +155,7 @@ class TestStreaming:
 
         chat(api, student, auth, text="¿cuándo es el examen final?")
 
-        assert session.scalars(select(Message).order_by(Message.id)).first().topic == "Otros temas"
+        assert session.scalars(select(Message).order_by(Message.id)).first().topic == "Sin material"
 
     def test_asking_for_a_human_is_not_a_topic(self, api, session, student, auth, spy):
         chat(api, student, auth, request_human_help=True)
@@ -160,6 +172,7 @@ class TestStreaming:
         assert len(count) == 4
 
 
+@pytest.mark.no_default_material
 class TestRetrieval:
     def test_sources_come_from_the_course_material_and_are_cited(
         self, api, session, student, auth, spy
@@ -192,9 +205,10 @@ class TestRetrieval:
         events = parse_sse(chat(api, student, auth).text)
 
         assert "sources" not in types(events)
-        assert "No hay material del curso relevante" in spy.calls[0][1]
+        assert spy.calls == []  # nothing to answer from: the model is not asked
 
 
+@pytest.mark.no_default_material
 class TestRelevance:
     def test_material_beyond_the_distance_cap_is_not_used(self, api, session, student, auth, spy):
         add_material(session, "c1", "d1", "Guía", "la derivada mide el cambio")
@@ -203,7 +217,7 @@ class TestRelevance:
         events = parse_sse(chat(api, student, auth, text="derivada y cambio").text)
 
         assert "sources" not in types(events)
-        assert "No hay material del curso relevante" in spy.calls[0][1]
+        assert spy.calls == []
 
     def test_a_question_about_another_subject_does_not_get_unrelated_notes(
         self, api, session, student, auth, spy
@@ -216,7 +230,7 @@ class TestRelevance:
         )
 
         assert "sources" not in types(events)
-        assert "área" not in spy.calls[0][1]
+        assert spy.calls == []  # unrelated notes are not used, and there is nothing else
 
     def test_related_material_still_comes_through_with_the_offline_relevance(
         self, api, session, student, auth, spy
@@ -234,9 +248,9 @@ class TestMoodleLinks:
 
     @pytest.fixture
     def moodle_course(self, session, student):
-        session.add(Course(id="101", name="Cálculo (Moodle)"))
+        session.add(Course(id="101", name="Cálculo (Moodle)", moodle_course_id="101"))
         session.flush()
-        session.add(Enrollment(course_id="101", user_id=student.id))
+        session.add(Enrollment(course_id="101", user_id=student.id, status="approved"))
         session.flush()
 
     def cited(self, api, student, auth):
@@ -442,6 +456,38 @@ class TestFailures:
         assert [m.role for m in session.scalars(select(Message)).all()] == ["user"]
 
 
+class TestProviderLimits:
+    @pytest.mark.parametrize(
+        ("kind", "code", "words"),
+        [
+            ("rate_limit", "llm_rate_limited", "muchas consultas"),
+            ("unavailable", "llm_unavailable", "no responde"),
+        ],
+    )
+    def test_the_student_is_told_what_happened_and_what_to_do(
+        self, api, session, student, auth, spy, kind, code, words
+    ):
+        spy.fail_at = 0
+        spy.fail_with = LLMError(kind)
+
+        response = chat(api, student, auth)
+
+        events = parse_sse(response.text)
+        assert types(events) == ["error"]
+        assert events[0]["code"] == code
+        assert words in events[0]["message"]
+        EVENT.validate_python(events[0])
+        assert [m.role for m in session.scalars(select(Message)).all()] == ["user"]
+
+    def test_an_unknown_failure_stays_generic(self, api, student, auth, spy):
+        spy.fail_at = 0
+        spy.fail_with = LLMError("other")
+
+        events = parse_sse(chat(api, student, auth).text)
+
+        assert events[0]["code"] == "llm_error"
+
+
 class TestAccess:
     def test_no_token_is_401(self, api):
         response = api.post(URL, json={})
@@ -504,3 +550,68 @@ class TestValidation:
         history = [user_msg("a"), tutor_msg("b")] * 25
 
         assert chat(api, student, auth, history=history).status_code == 422
+
+
+@pytest.mark.no_default_material
+class TestMaterialsOnly:
+    """S6: the tutor answers only and exclusively from the documents the teacher uploaded."""
+
+    def reply(self, events):
+        return "".join(e["content"] for e in events if e["type"] == "token")
+
+    def test_a_subject_without_documents_says_so_and_never_asks_the_model(
+        self, api, session, student, auth, spy
+    ):
+        events = parse_sse(chat(api, student, auth, text="¿qué es una derivada?").text)
+
+        assert spy.calls == []
+        assert "aún no ha subido materiales" in self.reply(events)
+        assert "Cálculo" in self.reply(events)  # names the subject
+        assert types(events)[-1] == "done"
+        stored = session.scalars(select(Message).order_by(Message.id)).all()
+        assert stored[0].topic == "Sin material"
+        assert stored[1].content == self.reply(events)
+
+    def test_a_question_outside_the_material_is_not_answered_from_general_knowledge(
+        self, api, session, student, auth, spy
+    ):
+        add_material(session, "c1", "d1", "Guía", "la derivada mide el cambio")
+        spy.relevance = Relevance(max_distance=0.0)  # nothing close enough
+
+        events = parse_sse(chat(api, student, auth, text="¿quién ganó el mundial de 2010?").text)
+
+        assert spy.calls == []
+        assert "No encontré esto en los materiales" in self.reply(events)
+        assert "sources" not in types(events)
+
+    def test_when_the_material_cannot_be_searched_the_tutor_does_not_improvise(
+        self, api, session, student, auth, spy
+    ):
+        add_material(session, "c1", "d1", "Guía", "la derivada mide el cambio")
+
+        async def broken_embed(texts, *, is_query=False):
+            raise RuntimeError("provider down")
+
+        spy.embed = broken_embed
+
+        events = parse_sse(chat(api, student, auth, text="derivada").text)
+
+        assert spy.calls == []
+        assert "no puedo consultar los materiales" in self.reply(events)
+        assert session.scalars(select(Message).order_by(Message.id)).first().topic is None
+
+    def test_with_relevant_material_the_model_is_told_to_use_only_it(
+        self, api, session, student, auth, spy
+    ):
+        add_material(session, "c1", "d1", "Guía", "la derivada mide el cambio")
+
+        chat(api, student, auth, text="derivada y cambio")
+
+        _, system = spy.calls[0]
+        assert "ÚNICAMENTE con el material" in system
+        assert "propio conocimiento" not in system
+
+    def test_frustration_is_still_noticed_without_material(self, api, student, auth, spy):
+        events = parse_sse(chat(api, student, auth, text="no entiendo nada").text)
+
+        assert events[0]["type"] == "frustration"

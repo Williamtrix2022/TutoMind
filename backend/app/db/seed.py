@@ -1,4 +1,8 @@
-"""Demo data: 1 course, 1 teacher and some students. Idempotent. Run: `python -m app.db.seed`."""
+"""Local development data: 1 subject, 1 teacher and some students. Idempotent.
+
+Run: `python -m app.db.seed`. It refuses to run outside `ENVIRONMENT=development`: production
+accounts are created by registering, never by seeding.
+"""
 
 import os
 from datetime import UTC, datetime, timedelta
@@ -16,21 +20,19 @@ from app.db.models import (
     SupportTicket,
     User,
 )
-from app.services.moodle import SimulatedMoodleClient
+from app.services.moodle import SIMULATED_COURSE_ID, SimulatedMoodleClient
 from app.services.moodle_sync import sync_course
 
-DEMO_COURSE_ID = "demo"  # the frontend uses this id (frontend/src/lib/config.ts)
-# Solo desarrollo. En un sitio público define DEMO_PASSWORD antes de sembrar
-# para no dejar publicada una contraseña conocida.
-DEMO_PASSWORD = os.environ.get("DEMO_PASSWORD") or "demo12345"
+DEV_COURSE_ID = SIMULATED_COURSE_ID
+DEV_PASSWORD = os.environ.get("DEV_SEED_PASSWORD") or "clave-desarrollo"
 
-TEACHER = ("t1", "Profe Demo", "docente@tutomind.demo", "teacher")
+TEACHER = ("t1", "Docente de ejemplo", "docente@tutomind.dev", "teacher")
 STUDENTS = [
-    ("s1", "Ana Torres", "ana@tutomind.demo", "student"),
-    ("s2", "Luis Gómez", "luis@tutomind.demo", "student"),
-    ("s3", "María Ruiz", "maria@tutomind.demo", "student"),
-    ("s4", "Carlos Peña", "carlos@tutomind.demo", "student"),
-    ("s5", "Sofía Díaz", "sofia@tutomind.demo", "student"),
+    ("s1", "Ana Torres", "ana@tutomind.dev", "student"),
+    ("s2", "Luis Gómez", "luis@tutomind.dev", "student"),
+    ("s3", "María Ruiz", "maria@tutomind.dev", "student"),
+    ("s4", "Carlos Peña", "carlos@tutomind.dev", "student"),
+    ("s5", "Sofía Díaz", "sofia@tutomind.dev", "student"),
 ]
 
 
@@ -46,14 +48,14 @@ _QUESTIONS = {
 }  # fmt: skip
 
 
-def _demo_question(topic: str, score: float) -> str:
+def _example_question(topic: str, score: float) -> str:
     if score >= 0.5:
         return f"No entiendo {topic.lower()}, ¿me ayudas?"
     return f"¿Puedes explicarme {topic.lower()}?"
 
 
 def seed_activity(session: Session, now: datetime | None = None) -> None:
-    """Demo LMS events (simulated Moodle) and tutor questions, so the dashboards have data.
+    """Development LMS events (simulated Moodle) and tutor questions, so the dashboards have data.
 
     Does nothing if the course already has activity (never overwrites real data).
     """
@@ -61,15 +63,15 @@ def seed_activity(session: Session, now: datetime | None = None) -> None:
     existing = session.scalar(
         select(func.count())
         .select_from(StudentEvent)
-        .where(StudentEvent.course_id == DEMO_COURSE_ID)
+        .where(StudentEvent.course_id == DEV_COURSE_ID)
     )
     if existing:
         return
     # LMS events arrive through the real ingestion pipeline, from the simulated Moodle.
-    sync_course(session, SimulatedMoodleClient(), DEMO_COURSE_ID, now)
+    sync_course(session, SimulatedMoodleClient(), DEV_COURSE_ID, now)
     for user_id, questions in _QUESTIONS.items():
         conversation = Conversation(
-            id=f"seed-{user_id}", course_id=DEMO_COURSE_ID, student_id=user_id
+            id=f"seed-{user_id}", course_id=DEV_COURSE_ID, student_id=user_id
         )
         session.add(conversation)
         session.flush()
@@ -77,13 +79,13 @@ def seed_activity(session: Session, now: datetime | None = None) -> None:
             session.add(
                 Message(
                     conversation_id=conversation.id, role="user",
-                    content=_demo_question(topic, score), topic=topic,
+                    content=_example_question(topic, score), topic=topic,
                     frustration_score=score, created_at=now - timedelta(days=days),
                 )
             )  # fmt: skip
     session.add(
         SupportTicket(
-            course_id=DEMO_COURSE_ID, student_id="s2", conversation_id="seed-s2",
+            course_id=DEV_COURSE_ID, student_id="s2", conversation_id="seed-s2",
             reason="persistent_frustration",
         )
     )  # fmt: skip
@@ -91,9 +93,9 @@ def seed_activity(session: Session, now: datetime | None = None) -> None:
 
 
 def seed(session: Session) -> None:
-    """Create the demo records that do not exist yet; never overwrites existing ones."""
-    if session.get(Course, DEMO_COURSE_ID) is None:
-        session.add(Course(id=DEMO_COURSE_ID, name="Cálculo Diferencial (demo)"))
+    """Create the development records that do not exist yet; never overwrites existing ones."""
+    if session.get(Course, DEV_COURSE_ID) is None:
+        session.add(Course(id=DEV_COURSE_ID, name="Cálculo Diferencial"))
         session.flush()
 
     for user_id, name, email, role in [TEACHER, *STUDENTS]:
@@ -104,19 +106,30 @@ def seed(session: Session) -> None:
                     name=name,
                     email=email,
                     role=role,
-                    password_hash=hash_password(DEMO_PASSWORD),
+                    password_hash=hash_password(DEV_PASSWORD),
                 )
             )
             session.flush()
-        if session.get(Enrollment, (DEMO_COURSE_ID, user_id)) is None:
-            session.add(Enrollment(course_id=DEMO_COURSE_ID, user_id=user_id))
+        if role == "teacher":
+            course = session.get(Course, DEV_COURSE_ID)
+            if course.teacher_id is None:
+                course.teacher_id = user_id
+        elif session.get(Enrollment, (DEV_COURSE_ID, user_id)) is None:
+            session.add(Enrollment(course_id=DEV_COURSE_ID, user_id=user_id, status="approved"))
     session.flush()
     seed_activity(session)
 
 
 def main() -> None:
+    from app.core.config import get_settings
     from app.db.session import get_engine
 
+    environment = get_settings().environment
+    if environment != "development":
+        raise SystemExit(
+            "Este script crea datos de ejemplo y solo corre en desarrollo "
+            f"(ENVIRONMENT={environment})."
+        )
     with Session(get_engine()) as session:
         seed(session)
         session.commit()

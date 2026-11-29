@@ -1,30 +1,25 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { login, useTheme } from "./helpers";
-import type { DemoRole } from "./helpers";
+import { gotoHydrated, SCREENS, seedClassroom, signIn, presetTheme } from "./helpers";
+import type { Classroom } from "./helpers";
 
 /**
- * Auditoría de accesibilidad (WCAG 2.1 A y AA) con axe, en cada pantalla y en los dos temas.
- * Falla ante violaciones graves o críticas; el resto se imprime para revisarlo.
+ * Accessibility audit (WCAG 2.1 A and AA) with axe, on every screen and in both themes.
+ * Fails on serious or critical violations; the rest are printed for review.
  */
-const SCREENS: { role: DemoRole | null; path: string }[] = [
-  { role: null, path: "/login" },
-  { role: "teacher", path: "/" },
-  { role: "teacher", path: "/riesgo" },
-  { role: "teacher", path: "/temas" },
-  { role: "teacher", path: "/documentos" },
-  { role: "student", path: "/" },
-  { role: "student", path: "/tutor" },
-];
+let classroom: Classroom;
+
+test.beforeAll(async () => {
+  classroom = await seedClassroom();
+});
 
 for (const theme of ["dark", "light"] as const) {
   for (const { role, path } of SCREENS) {
     test(`axe ${role ?? "público"} ${path} (${theme})`, async ({ page }) => {
-      await useTheme(page, theme);
-      if (role) await login(page, role);
-      await page.goto(path);
-      await page.waitForLoadState("networkidle");
-      // Espera a que terminen las animaciones de entrada: axe mide el contraste del color final.
+      await presetTheme(page, theme);
+      if (role) await signIn(page, classroom[role]);
+      await gotoHydrated(page, path.replace(":course", classroom.course.id));
+      // Waits for the entrance animations: axe measures the contrast of the final color.
       await page.waitForTimeout(2000);
 
       const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();

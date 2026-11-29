@@ -165,11 +165,11 @@ cd backend
 cp .env.example .env                 # opcional: GEMINI_API_KEY (sin clave usa el cliente offline)
 docker compose up -d db              # PostgreSQL + pgvector
 alembic upgrade head                 # esquema
-python -m app.db.seed                # 1 curso (`demo`), 1 docente y 5 estudiantes
+python -m app.db.seed                # solo desarrollo: 1 materia de ejemplo, 1 docente y 5 estudiantes
 uvicorn app.main:app --reload        # http://localhost:8000/docs
 ```
 - Si el puerto 5432 está ocupado (p. ej. un PostgreSQL de Windows), usa `POSTGRES_PORT=5433` y el mismo puerto en `DATABASE_URL`.
-- Usuarios demo: `docente@tutomind.demo` y `ana@tutomind.demo` con la contraseña `demo12345`.
+- Usuarios de desarrollo: `docente@tutomind.dev` y `ana@tutomind.dev` con la contraseña `clave-desarrollo`. En producción las cuentas se crean registrándose.
 - Tests: `pytest` (los de base de datos usan `TEST_DATABASE_URL` o un Postgres embebido con `pgserver`, que pide Python 3.12).
 
 ### Frontend
@@ -179,20 +179,20 @@ cp .env.example .env.local     # NEXT_PUBLIC_API_URL=http://localhost:8000, mock
 npm install
 npm run dev                    # http://localhost:3000
 ```
-Con el backend encendido, entra con los usuarios demo de arriba.
+Con el backend encendido, entra con los usuarios de desarrollo de arriba o crea cuentas en **Crear cuenta**.
 
 **Sin backend (mocks):** pon `NEXT_PUBLIC_USE_MOCKS=true` y reinicia `npm run dev`.
 - **Login:** cualquier correo válido con contraseña de 8+ caracteres. La contraseña `incorrecta` simula el error.
 - **Frustración:** en el chat escribe «No entiendo nada» para ver el modo calmado y el banner de apoyo.
 - **Ayuda humana:** el botón del salvavidas devuelve el ticket `T-1024`.
 - **Documentos:** como docente, sube un PDF, DOCX o PPTX (hasta 20 MB) y mira el estado avanzar; un archivo con `fallo` en el nombre termina en *Falló*.
-- **Rol docente:** cambia el selector «Rol de la demo» para ver Riesgo, Temas y Documentos.
+- **Rol docente:** el rol sale de la cuenta (no hay selector); entra con una cuenta de docente para ver Materias, Solicitudes, Riesgo y Temas.
 - Los mocks (`frontend/src/mocks/handlers.ts` y `fixtures.ts`) sirven de referencia de las respuestas que el frontend espera.
 
 **Validar el frontend:** `npx tsc --noEmit`, `npm run lint` y las pruebas end-to-end.
 - `npm run e2e`: Playwright contra el backend real (necesita base de datos con seed y `uvicorn` en el puerto 8000; levanta el frontend si no está encendido). Cubre docente, estudiante, errores y la auditoría de accesibilidad (axe, WCAG 2.1 A y AA, en claro y oscuro). `--project=escritorio` o `--project=movil` para uno solo.
 - `npm run e2e:capturas`: guarda capturas de cada pantalla en `frontend/e2e/screenshots/` para revisar el diseño.
-- La prueba de subida deja un `apuntes-e2e-*.pdf` en el curso de demo; bórralo de la tabla `documents` o recrea la base para limpiar.
+- Las pruebas E2E crean sus propias cuentas y materias; usa una base vacía (sin seed).
 - Lighthouse: `NEXT_DIST_DIR=.next-prod npm run build` y `NEXT_DIST_DIR=.next-prod npx next start -p 3100` (no pisa la carpeta de `npm run dev`).
 - Iconos de la PWA: `node scripts/generate-icons.mjs` los regenera desde el logo.
 
@@ -230,6 +230,11 @@ Con el backend encendido, entra con los usuarios demo de arriba.
 | 2026-11-26 | Mocks apagados por defecto; la interfaz habla con el backend real | Es la integración (#21). Los mocks siguen disponibles con `NEXT_PUBLIC_USE_MOCKS=true` para trabajar sin backend. |
 | 2026-11-26 | Reintentos solo ante caídas de red y errores 5xx (hasta 2, con espera de 1 s y 2 s) | Un 4xx (credenciales, permisos, no existe) da el mismo resultado al repetirlo. Un servidor apagado se muestra como «No pudimos conectar con el servidor» y no como «Failed to fetch». |
 | 2026-11-26 | IA gratuita: Google Gemini (`gemini-2.5-flash` + `gemini-embedding-001` a 1024 dims) en lugar de la API de Anthropic | El MVP debe costar cero. El nivel gratuito puede usar los datos para mejorar modelos: **solo documentos de demo**. Detrás de `LLMClient` (`backend/app/services/llm.py`) para poder cambiar de proveedor. |
+| 2026-11-29 | Varios docentes: cada materia tiene dueño; los estudiantes entran con código y aprobación del docente | Un estudiante puede cursar materias de distintos docentes; cada docente ve y gestiona solo lo suyo y recibe solo las solicitudes de sus materias. |
+| 2026-11-29 | Cuentas de docente con un código de invitación secreto (`TEACHER_INVITE_CODE`) | Registro abierto sin que cualquiera se haga docente, sin correo ni panel de administración. Mejora futura: invitaciones individuales. |
+| 2026-11-29 | El tutor responde solo con los documentos de la materia | Sin material relevante no se consulta al modelo: lo dice y la pregunta cuenta como «Sin material», que indica al docente qué falta subir. |
+| 2026-11-29 | Sin datos de demo en producción; solo cuentas de prueba opcionales | Render ya no siembra; `TEST_ACCOUNTS_PASSWORD` crea 1 docente y 3 estudiantes para probar casos distintos. |
+| 2026-11-28 | Los documentos `queued`/`processing` abandonados por un reinicio se marcan `failed` (al arrancar tras 2 min y al listar tras 10 min) | El archivo se indexa en memoria y no se conserva: tras un reinicio no se puede reintentar, así que es mejor un fallo claro («vuelve a subirlo») que un «procesando» eterno. |
 
 ---
 
@@ -243,7 +248,7 @@ Con el backend encendido, entra con los usuarios demo de arriba.
 | 4 | **XAI** | Confirmar el significado de `impact` (−1 a 1; positivo = aumenta el riesgo) y que cada estudiante traiga al menos un factor. |
 | 5 | **Token de sesión** | Valorar cookie `httpOnly` emitida por el backend en lugar de `localStorage`. |
 | 6 | **CORS** | Permitir `http://localhost:3000` en desarrollo y el dominio de despliegue en producción. |
-| 7 | **Rol en login** | El campo `role` del login es solo para demo; en producción lo define Moodle. |
+| 7 | **Rol en login** | ✅ Resuelto: el rol sale de la cuenta; el login ya no lo envía y el selector desapareció. |
 | 8 | **Documentos** | Aprobar el `GET /courses/{course_id}/documents` ([#38](https://github.com/Williamtrix2022/TutoMind/pull/38)); avanzar el estado `queued → processing → indexed \| failed` y devolver `error_message` si falla; aplicar 20 MB (413) y tipos permitidos (415). |
 
 ---
@@ -264,6 +269,12 @@ Con el backend encendido, entra con los usuarios demo de arriba.
 ## 12. Registro de cambios
 
 Más reciente primero.
+
+### 2026-11-29
+- Multi-docente: materias con docente dueño, registro con código de docente, inscripción con aprobación, solicitudes de ayuda al docente de cada materia, tutor solo con los documentos de la materia, temas con recomendaciones, paneles con auto-refresco, sin textos ni datos de demo y cuentas de prueba opcionales — [#87](https://github.com/Williamtrix2022/TutoMind/pull/87), [#88](https://github.com/Williamtrix2022/TutoMind/pull/88) y el PR del frontend.
+
+### 2026-11-28
+- Backend: robustez en producción: reintentos con Gemini, mensajes claros ante el límite de uso y recuperación de documentos atascados tras un reinicio.
 
 ### 2026-11-27
 - Gemini real activo: clave nueva válida y modelo `gemini-3.5-flash-lite` por defecto (el 2.5 ya no está disponible para cuentas nuevas y los flash normales tardan 24 s o más) — [#82](https://github.com/Williamtrix2022/TutoMind/pull/82).

@@ -15,8 +15,16 @@ class User(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, json_schema_extra={"format": "password"})
-    # Demo mode only; in production the role comes from Moodle.
-    role: Role | None = None
+    # Deprecated: the role comes from the account. Removed once the login screen stops sending it.
+    role: Role | None = Field(default=None, deprecated=True)
+
+
+class RegisterRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    email: EmailStr
+    password: str = Field(min_length=8, json_schema_extra={"format": "password"})
+    # Without it the account is a student's; with the server's invite code, a teacher's.
+    teacher_invite_code: str | None = Field(default=None, max_length=200)
 
 
 class LoginResponse(BaseModel):

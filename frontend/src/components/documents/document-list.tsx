@@ -1,6 +1,7 @@
 "use client";
 
-import { FolderOpen, TriangleAlert } from "lucide-react";
+import { FolderOpen, Trash2, TriangleAlert } from "lucide-react";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import type { components } from "@/lib/api/schema";
 import { formatBytes, formatRelative } from "@/lib/documents";
 import { FileIcon } from "./file-icon";
@@ -13,6 +14,10 @@ interface DocumentListProps {
   isLoading: boolean;
   errorMessage: string | null;
   onRetry: () => void;
+  /** Deletes a document after confirmation. Without it, the list is read-only. */
+  onDelete?: (document: CourseDocument) => void;
+  /** Id of the document being deleted, if any. */
+  deletingId?: string | null;
 }
 
 function Skeleton() {
@@ -31,7 +36,7 @@ function Skeleton() {
   );
 }
 
-export function DocumentList({ documents, isLoading, errorMessage, onRetry }: DocumentListProps) {
+export function DocumentList({ documents, isLoading, errorMessage, onRetry, onDelete, deletingId = null }: DocumentListProps) {
   if (isLoading) return <Skeleton />;
 
   if (errorMessage) {
@@ -61,7 +66,7 @@ export function DocumentList({ documents, isLoading, errorMessage, onRetry }: Do
         <div className="space-y-1">
           <p className="font-semibold">Aún no hay documentos</p>
           <p className="max-w-sm text-sm text-muted">
-            Sube el sílabo o las guías del curso para que el tutor responda con ese material.
+            Sube el sílabo o las guías de la materia: el tutor responde solo con ese material.
           </p>
         </div>
       </div>
@@ -84,6 +89,17 @@ export function DocumentList({ documents, isLoading, errorMessage, onRetry }: Do
             )}
           </div>
           <StatusBadge status={doc.status} />
+          {onDelete && (
+            <ConfirmButton
+              label={`Eliminar ${doc.title ?? doc.filename}`}
+              question="¿Eliminar este documento? El tutor dejará de usarlo."
+              confirmLabel="Eliminar"
+              icon={Trash2}
+              iconOnly
+              pending={deletingId === doc.document_id}
+              onConfirm={() => onDelete(doc)}
+            />
+          )}
         </li>
       ))}
     </ul>

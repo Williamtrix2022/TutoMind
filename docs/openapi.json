@@ -5,11 +5,17 @@
     "version": "0.1.0",
     "description": "Contrato compartido entre Frontend (Next.js) y Backend (FastAPI). Fuente única de verdad para los tipos."
   },
-  "servers": [{ "url": "http://localhost:8000", "description": "Desarrollo local" }],
+  "servers": [
+    { "url": "http://localhost:8000", "description": "Desarrollo local" },
+    { "url": "https://tutomind-api-9o6i.onrender.com", "description": "Producción" }
+  ],
   "tags": [
     { "name": "auth" },
+    { "name": "courses" },
+    { "name": "enrollments" },
     { "name": "documents" },
     { "name": "tutor" },
+    { "name": "tickets" },
     { "name": "analytics" }
   ],
   "security": [{ "bearerAuth": [] }],
@@ -34,12 +40,266 @@
         }
       }
     },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": ["auth"],
+        "operationId": "register",
+        "summary": "Crear una cuenta",
+        "description": "Sin `teacher_invite_code` la cuenta es de estudiante. Con el código de invitación correcto (variable `TEACHER_INVITE_CODE` del servidor) es de docente; un código incorrecto da 422 `invalid_invite_code` y no crea nada. Devuelve la sesión iniciada.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RegisterRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Cuenta creada y sesión iniciada",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LoginResponse" } } }
+          },
+          "409": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/courses": {
+      "get": {
+        "tags": ["courses"],
+        "operationId": "listMyCourses",
+        "summary": "Mis materias",
+        "description": "Docente: las materias que creó, con su código de inscripción y conteos. Estudiante: las materias a las que pidió unirse, con el estado de su solicitud.",
+        "responses": {
+          "200": {
+            "description": "Materias del usuario",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CourseListResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "post": {
+        "tags": ["courses"],
+        "operationId": "createCourse",
+        "summary": "Crear una materia",
+        "description": "Solo rol `teacher`. El docente queda como dueño y se genera su código de inscripción.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CourseCreateRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Materia creada",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Course" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}": {
+      "patch": {
+        "tags": ["courses"],
+        "operationId": "updateCourse",
+        "summary": "Renombrar una materia",
+        "description": "Solo el docente dueño de la materia.",
+        "parameters": [{ "$ref": "#/components/parameters/CourseId" }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CourseUpdateRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Materia actualizada",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Course" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}/join-code": {
+      "post": {
+        "tags": ["courses"],
+        "operationId": "regenerateJoinCode",
+        "summary": "Generar un código de inscripción nuevo",
+        "description": "Solo el docente dueño. El código anterior deja de servir; las matrículas existentes no cambian.",
+        "parameters": [{ "$ref": "#/components/parameters/CourseId" }],
+        "responses": {
+          "200": {
+            "description": "Materia con el código nuevo",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Course" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}/enrollments": {
+      "get": {
+        "tags": ["enrollments"],
+        "operationId": "listCourseEnrollments",
+        "summary": "Estudiantes y solicitudes de una materia",
+        "description": "Solo el docente dueño. Sin `status` devuelve todas; las pendientes primero.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CourseId" },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": { "$ref": "#/components/schemas/EnrollmentStatus" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matrículas de la materia",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EnrollmentListResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}/enrollments/{student_id}": {
+      "patch": {
+        "tags": ["enrollments"],
+        "operationId": "decideEnrollment",
+        "summary": "Aprobar o rechazar a un estudiante",
+        "description": "Solo el docente dueño. `rejected` sobre un estudiante ya aprobado le retira el acceso a la materia.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CourseId" },
+          { "$ref": "#/components/parameters/StudentId" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EnrollmentDecision" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Matrícula actualizada",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Enrollment" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/enrollments": {
+      "post": {
+        "tags": ["enrollments"],
+        "operationId": "requestEnrollment",
+        "summary": "Pedir unirse a una materia con su código",
+        "description": "Solo rol `student`. Crea una solicitud `pending` que el docente aprueba o rechaza; hasta entonces el tutor no está disponible en esa materia. Código inexistente: 404. Ya pendiente o aprobada: 409. Tras un rechazo se puede volver a pedir.",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JoinCourseRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Solicitud enviada al docente",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Course" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "409": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}/documents/{document_id}": {
+      "delete": {
+        "tags": ["documents"],
+        "operationId": "deleteCourseDocument",
+        "summary": "Eliminar un documento de la materia",
+        "description": "Solo el docente dueño. Borra el documento y sus fragmentos: el tutor deja de usarlo.",
+        "parameters": [
+          { "$ref": "#/components/parameters/CourseId" },
+          { "$ref": "#/components/parameters/DocumentId" }
+        ],
+        "responses": {
+          "204": { "description": "Documento eliminado" },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/tickets": {
+      "get": {
+        "tags": ["tickets"],
+        "operationId": "listMyTickets",
+        "summary": "Solicitudes de ayuda de mis estudiantes",
+        "description": "Solo rol `teacher`. Las solicitudes de todas las materias del docente, más recientes primero.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": { "$ref": "#/components/schemas/TicketStatus" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Solicitudes",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TicketListResponse" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/v1/tickets/{ticket_id}": {
+      "get": {
+        "tags": ["tickets"],
+        "operationId": "getTicket",
+        "summary": "Detalle de una solicitud con la conversación",
+        "description": "Solo el docente al que está asignada.",
+        "parameters": [{ "$ref": "#/components/parameters/TicketId" }],
+        "responses": {
+          "200": {
+            "description": "Solicitud y conversación",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TicketDetail" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "patch": {
+        "tags": ["tickets"],
+        "operationId": "updateTicket",
+        "summary": "Marcar una solicitud como atendida (o reabrirla)",
+        "description": "Solo el docente al que está asignada.",
+        "parameters": [{ "$ref": "#/components/parameters/TicketId" }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TicketUpdate" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Solicitud actualizada",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Ticket" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
     "/api/v1/courses/{course_id}/documents": {
       "get": {
         "tags": ["documents"],
         "operationId": "listCourseDocuments",
         "summary": "Listar los documentos del curso y su estado de indexación",
-        "description": "Solo rol `teacher`. Más recientes primero. El frontend consulta este endpoint cada ~3 s mientras haya documentos en `queued` o `processing`.",
+        "description": "Solo el docente dueño de la materia. Más recientes primero. El frontend consulta este endpoint cada ~3 s mientras haya documentos en `queued` o `processing`.",
         "parameters": [{ "$ref": "#/components/parameters/CourseId" }],
         "responses": {
           "200": {
@@ -48,14 +308,15 @@
           },
           "401": { "$ref": "#/components/responses/Error" },
           "403": { "$ref": "#/components/responses/Error" },
-          "404": { "$ref": "#/components/responses/Error" }
+          "404": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" }
         }
       },
       "post": {
         "tags": ["documents"],
         "operationId": "uploadCourseDocument",
         "summary": "Subir documento del curso (PDF, DOCX, PPTX) para indexación RAG",
-        "description": "Solo rol `teacher`.",
+        "description": "Solo el docente dueño de la materia.",
         "parameters": [{ "$ref": "#/components/parameters/CourseId" }],
         "requestBody": {
           "required": true,
@@ -84,8 +345,10 @@
           },
           "401": { "$ref": "#/components/responses/Error" },
           "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
           "413": { "$ref": "#/components/responses/Error" },
-          "415": { "$ref": "#/components/responses/Error" }
+          "415": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" }
         }
       }
     },
@@ -94,7 +357,7 @@
         "tags": ["tutor"],
         "operationId": "streamTutorChat",
         "summary": "Chat con el tutor (streaming SSE)",
-        "description": "Devuelve `text/event-stream`. Cada evento `data:` contiene un `TutorStreamEvent` en JSON. El contenido de `token` es Markdown con LaTeX (`$inline$`, `$$block$$`) y bloques de código.",
+        "description": "Devuelve `text/event-stream`. Cada evento `data:` contiene un `TutorStreamEvent` en JSON. El contenido de `token` es Markdown con LaTeX (`$inline$`, `$$block$$`) y bloques de código. El tutor responde **solo** con los documentos de la materia: si no encuentra material, lo dice sin inventar. El estudiante necesita una matrícula aprobada en la materia: 403 `enrollment_pending` o `not_enrolled` si no la tiene; 404 si la materia o la conversación no existen. Las solicitudes de ayuda van al docente dueño de la materia.",
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TutorChatRequest" } } }
@@ -109,6 +372,8 @@
             }
           },
           "401": { "$ref": "#/components/responses/Error" },
+          "403": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
           "422": { "$ref": "#/components/responses/Error" }
         }
       }
@@ -118,7 +383,7 @@
         "tags": ["analytics"],
         "operationId": "getCourseRisk",
         "summary": "Riesgo académico por estudiante con explicabilidad (XAI)",
-        "description": "Solo rol `teacher`.",
+        "description": "Solo el docente dueño de la materia. Incluye solo estudiantes con matrícula aprobada.",
         "parameters": [
           { "$ref": "#/components/parameters/CourseId" },
           {
@@ -135,7 +400,8 @@
           },
           "401": { "$ref": "#/components/responses/Error" },
           "403": { "$ref": "#/components/responses/Error" },
-          "404": { "$ref": "#/components/responses/Error" }
+          "404": { "$ref": "#/components/responses/Error" },
+          "422": { "$ref": "#/components/responses/Error" }
         }
       }
     },
@@ -144,7 +410,7 @@
         "tags": ["analytics"],
         "operationId": "getCourseTopics",
         "summary": "Temas más consultados y alertas de confusión",
-        "description": "Solo rol `teacher`.",
+        "description": "Solo el docente dueño de la materia. Cada tema trae una recomendación para el docente. El tema `Sin material` agrupa preguntas que el tutor no pudo responder con los documentos subidos.",
         "parameters": [{ "$ref": "#/components/parameters/CourseId" }],
         "responses": {
           "200": {
@@ -168,7 +434,25 @@
         "in": "path",
         "required": true,
         "schema": { "type": "string" },
-        "description": "ID del curso (corresponde al curso en Moodle)"
+        "description": "ID de la materia"
+      },
+      "DocumentId": {
+        "name": "document_id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" }
+      },
+      "StudentId": {
+        "name": "student_id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" }
+      },
+      "TicketId": {
+        "name": "ticket_id",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string" }
       }
     },
     "responses": {
@@ -206,8 +490,147 @@
           "password": { "type": "string", "minLength": 8, "format": "password" },
           "role": {
             "$ref": "#/components/schemas/Role",
-            "description": "Solo para modo demo; en producción el rol lo determina Moodle."
+            "deprecated": true,
+            "description": "Obsoleto: el rol lo define la cuenta. Se elimina cuando la pantalla de login deje de enviarlo."
           }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": ["name", "email", "password"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "email": { "type": "string", "format": "email" },
+          "password": { "type": "string", "minLength": 8, "format": "password" },
+          "teacher_invite_code": {
+            "type": ["string", "null"],
+            "maxLength": 200,
+            "description": "Código de invitación para crear una cuenta de docente. Omitir para una cuenta de estudiante."
+          }
+        }
+      },
+      "EnrollmentStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+      "Course": {
+        "type": "object",
+        "description": "Una materia vista por el usuario que la consulta. Los campos de conteo y el código solo llegan al docente dueño; `enrollment_status` solo al estudiante.",
+        "required": ["id", "name", "teacher_name", "created_at"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "teacher_name": { "type": "string" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "join_code": { "type": ["string", "null"], "description": "Código de inscripción (solo docente dueño)" },
+          "student_count": { "type": ["integer", "null"], "minimum": 0, "description": "Estudiantes aprobados (solo docente dueño)" },
+          "pending_count": { "type": ["integer", "null"], "minimum": 0, "description": "Solicitudes pendientes (solo docente dueño)" },
+          "document_count": { "type": ["integer", "null"], "minimum": 0, "description": "Documentos subidos (solo docente dueño)" },
+          "enrollment_status": {
+            "anyOf": [{ "$ref": "#/components/schemas/EnrollmentStatus" }, { "type": "null" }],
+            "description": "Estado de la solicitud del estudiante (solo estudiante)"
+          }
+        }
+      },
+      "CourseListResponse": {
+        "type": "object",
+        "required": ["courses"],
+        "properties": {
+          "courses": { "type": "array", "items": { "$ref": "#/components/schemas/Course" } }
+        }
+      },
+      "CourseCreateRequest": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 120 }
+        }
+      },
+      "CourseUpdateRequest": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 120 }
+        }
+      },
+      "JoinCourseRequest": {
+        "type": "object",
+        "required": ["join_code"],
+        "properties": {
+          "join_code": { "type": "string", "minLength": 4, "maxLength": 16 }
+        }
+      },
+      "Enrollment": {
+        "type": "object",
+        "required": ["course_id", "student_id", "name", "email", "status", "requested_at"],
+        "properties": {
+          "course_id": { "type": "string" },
+          "student_id": { "type": "string" },
+          "name": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "status": { "$ref": "#/components/schemas/EnrollmentStatus" },
+          "requested_at": { "type": "string", "format": "date-time" },
+          "decided_at": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "EnrollmentListResponse": {
+        "type": "object",
+        "required": ["course_id", "enrollments"],
+        "properties": {
+          "course_id": { "type": "string" },
+          "enrollments": { "type": "array", "items": { "$ref": "#/components/schemas/Enrollment" } }
+        }
+      },
+      "EnrollmentDecision": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "type": "string", "enum": ["approved", "rejected"] }
+        }
+      },
+      "TicketStatus": { "type": "string", "enum": ["open", "resolved"] },
+      "Ticket": {
+        "type": "object",
+        "required": ["ticket_id", "course_id", "course_name", "student_id", "student_name", "reason", "status", "created_at"],
+        "properties": {
+          "ticket_id": { "type": "string" },
+          "course_id": { "type": "string" },
+          "course_name": { "type": "string" },
+          "student_id": { "type": "string" },
+          "student_name": { "type": "string" },
+          "reason": { "type": "string", "enum": ["student_requested", "persistent_frustration", "repeated_failure"] },
+          "status": { "$ref": "#/components/schemas/TicketStatus" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "resolved_at": { "type": ["string", "null"], "format": "date-time" },
+          "last_question": { "type": ["string", "null"], "description": "Última pregunta del estudiante antes de pedir ayuda" }
+        }
+      },
+      "TicketListResponse": {
+        "type": "object",
+        "required": ["tickets"],
+        "properties": {
+          "tickets": { "type": "array", "items": { "$ref": "#/components/schemas/Ticket" } }
+        }
+      },
+      "TicketMessage": {
+        "type": "object",
+        "required": ["role", "content", "created_at"],
+        "properties": {
+          "role": { "type": "string", "enum": ["user", "assistant"] },
+          "content": { "type": "string" },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "TicketDetail": {
+        "type": "object",
+        "required": ["ticket", "messages"],
+        "properties": {
+          "ticket": { "$ref": "#/components/schemas/Ticket" },
+          "messages": { "type": "array", "items": { "$ref": "#/components/schemas/TicketMessage" } }
+        }
+      },
+      "TicketUpdate": {
+        "type": "object",
+        "required": ["status"],
+        "properties": {
+          "status": { "$ref": "#/components/schemas/TicketStatus" }
         }
       },
       "LoginResponse": {
@@ -433,7 +856,8 @@
           "unique_students": { "type": "integer", "minimum": 0 },
           "confusion_score": { "type": "number", "minimum": 0, "maximum": 1 },
           "confusion_alert": { "type": "boolean", "description": "true si la confusión grupal supera el umbral" },
-          "sample_questions": { "type": "array", "items": { "type": "string" } }
+          "sample_questions": { "type": "array", "items": { "type": "string" } },
+          "recommendation": { "type": ["string", "null"], "description": "Qué puede hacer el docente con este tema" }
         }
       },
       "CourseTopicsResponse": {

@@ -1,7 +1,6 @@
-import { DocumentsView } from "@/components/documents/documents-view";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Documentos" };
-
+/** Documents now live inside each subject. */
 export default function DocumentsPage() {
-  return <DocumentsView />;
+  redirect("/materias");
 }

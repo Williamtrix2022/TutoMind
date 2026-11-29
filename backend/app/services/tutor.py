@@ -12,11 +12,12 @@ from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.core.errors import ApiError
-from app.db.models import Conversation, Message, User
+from app.db.models import Conversation, Course, Document, Message, User
 from app.db.session import SessionFactory
 from app.schemas import (
     DoneEvent,
@@ -30,10 +31,10 @@ from app.schemas import (
     TutorChatRequest,
 )
 from app.services.frustration import Assessment, assess
-from app.services.llm import LLMClient
+from app.services.llm import LLMClient, LLMError
 from app.services.retrieval import Relevance, RetrievedChunk, retrieve_chunks
 from app.services.tickets import open_ticket
-from app.services.topics import topic_for
+from app.services.topics import OTHER_TOPIC, topic_for
 from app.services.tutor_prompt import (
     asks_for_full_solution,
     build_prompt,
@@ -49,6 +50,38 @@ HUMAN_HELP_REPLY = (
     "panel. Mientras tanto, si quieres, seguimos con otro ejemplo."
 )
 LLM_ERROR_MESSAGE = "No pude generar la respuesta. Inténtalo de nuevo."
+# The tutor answers only from the subject's documents. Without material it says so, and the model
+# is never asked: it would fill the gap with general knowledge.
+NO_DOCUMENTS_REPLY = (
+    "Tu docente aún no ha subido materiales a **{course}**, así que todavía no puedo ayudarte en "
+    "esta materia. Cuando los suba, pregúntame de nuevo."
+)
+NOT_IN_MATERIAL_REPLY = (
+    "No encontré esto en los materiales de **{course}**. Prueba a preguntarlo de otra forma, con "
+    "las palabras del tema; si es algo que tu docente no ha subido, puedes pedirle ayuda."
+)
+MATERIAL_UNAVAILABLE_REPLY = (
+    "Ahora mismo no puedo consultar los materiales de **{course}**. Inténtalo de nuevo en un "
+    "momento."
+)
+LLM_FAILURES = {
+    "rate_limit": (
+        "llm_rate_limited",
+        "El tutor está recibiendo muchas consultas ahora mismo. "
+        "Espera un minuto e inténtalo de nuevo.",
+    ),
+    "unavailable": (
+        "llm_unavailable",
+        "El servicio de IA no responde en este momento. Inténtalo de nuevo en unos minutos.",
+    ),
+}
+
+
+def _llm_failure(error: Exception) -> tuple[str, str]:
+    """(code, message) shown to the student: specific when we know what happened."""
+    if isinstance(error, LLMError) and error.kind in LLM_FAILURES:
+        return LLM_FAILURES[error.kind]
+    return "llm_error", LLM_ERROR_MESSAGE
 
 
 @dataclass(frozen=True)
@@ -59,13 +92,52 @@ class Turn:
     ticket_id: str | None
     prompt: str
     system: str
+    human_help_reply: str = HUMAN_HELP_REPLY
+    no_material_reply: str | None = None
 
     @property
     def canned_reply(self) -> str | None:
-        """A human was asked for: acknowledge it without spending a model call."""
-        return (
-            HUMAN_HELP_REPLY if self.assessment.escalation_reason == "student_requested" else None
-        )
+        """A fixed answer, no model call: a human was asked for, or there is no material."""
+        if self.assessment.escalation_reason == "student_requested":
+            return self.human_help_reply
+        return self.no_material_reply
+
+
+def _help_reply(session: Session, ticket) -> str:
+    """Name the teacher and the subject, so a student with several of each knows who got it."""
+    course = session.get(Course, ticket.course_id)
+    teacher = session.get(User, ticket.teacher_id) if ticket.teacher_id else None
+    if course is None or teacher is None:
+        return HUMAN_HELP_REPLY
+    return (
+        f"Listo, le envié tu consulta y nuestra conversación a {teacher.name}, tu docente de "
+        f"{course.name}, para que la revise en su panel. Mientras tanto, si quieres, seguimos con "
+        "otro ejemplo."
+    )
+
+
+def _material_outcome(
+    session: Session,
+    body: TutorChatRequest,
+    query_vector: list[float] | None,
+    chunks: list[RetrievedChunk],
+    question: str,
+) -> tuple[str | None, str | None]:
+    """(fixed reply when there is nothing to answer from, topic of the question)."""
+    if body.request_human_help:
+        return None, None  # asking for a human is not a subject of study
+    course = session.get(Course, body.course_id)
+    if query_vector is None:  # the material could not be searched: not the student's fault
+        return MATERIAL_UNAVAILABLE_REPLY.format(course=course.name), None
+    if chunks:
+        return None, topic_for(question, chunks)
+    indexed = session.scalar(
+        select(func.count())
+        .select_from(Document)
+        .where(Document.course_id == body.course_id, Document.status == "indexed")
+    )
+    template = NOT_IN_MATERIAL_REPLY if indexed else NO_DOCUMENTS_REPLY
+    return template.format(course=course.name), OTHER_TOPIC
 
 
 def validate_request(body: TutorChatRequest) -> str:
@@ -120,25 +192,27 @@ def prepare_turn(
         if query_vector is not None
         else []
     )
+    no_material_reply, topic = _material_outcome(session, body, query_vector, chunks, question)
     session.add(
         Message(
             conversation_id=conversation.id,
             role="user",
             content=question,
             frustration_score=assessment.frustration.score,
-            # Asking for a human is not a subject of study; so is a question we could not search.
-            topic=topic_for(question, chunks) if query_vector is not None else None,
+            topic=topic,
         )
     )
 
     # Offering the teacher's help is not asking for it: the ticket exists only once the student
     # confirms (the app then sends `request_human_help`). Until then the event is just a suggestion.
     ticket_id = None
+    help_reply = HUMAN_HELP_REPLY
     if assessment.escalation_reason == "student_requested":
         ticket = open_ticket(
             session, body.course_id, user.id, conversation.id, assessment.escalation_reason
         )
         ticket_id = ticket.id
+        help_reply = _help_reply(session, ticket)
 
     system = build_system_prompt(
         level=body.student_level.value,
@@ -154,6 +228,8 @@ def prepare_turn(
         ticket_id=ticket_id,
         prompt=build_prompt(body.messages),
         system=system,
+        human_help_reply=help_reply,
+        no_material_reply=no_material_reply,
     )
 
 
@@ -207,10 +283,11 @@ async def stream_events(
             async for piece in source:
                 pieces.append(piece)
                 yield _frame(TokenEvent(type="token", content=piece))
-    except Exception:
+    except Exception as error:
         # The provider's message may contain keys or internals: log it, never send it.
         logger.exception("Tutor generation failed")
-        yield _frame(ErrorEvent(type="error", code="llm_error", message=LLM_ERROR_MESSAGE))
+        code, message = _llm_failure(error)
+        yield _frame(ErrorEvent(type="error", code=code, message=message))
         return
 
     await run_in_threadpool(_save_reply, session_factory, turn.conversation_id, "".join(pieces))

@@ -5,10 +5,10 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app.api.access import course_for_student
 from app.api.deps import get_current_user
 from app.core.config import Settings, get_settings
-from app.core.errors import ApiError
-from app.db.models import Course, Enrollment, User
+from app.db.models import User
 from app.db.session import SessionFactory, get_session, get_session_factory
 from app.schemas import TutorChatRequest, TutorStreamEvent
 from app.services.llm import LLMClient, get_llm_client
@@ -31,13 +31,6 @@ class EventStreamResponse(StreamingResponse):
     media_type = "text/event-stream"
 
 
-def _check_course_access(session: Session, user: User, course_id: str) -> None:
-    if session.get(Course, course_id) is None:
-        raise ApiError(404, "not_found", "El curso no existe.")
-    if session.get(Enrollment, (course_id, user.id)) is None:
-        raise ApiError(403, "forbidden", "No perteneces a este curso.")
-
-
 @router.post(
     "/chat/stream",
     operation_id="streamTutorChat",
@@ -46,6 +39,8 @@ def _check_course_access(session: Session, user: User, course_id: str) -> None:
     responses={
         200: {"description": "Flujo de eventos del tutor", "model": TutorStreamEvent},
         401: _JSON_ERROR,
+        403: _JSON_ERROR,
+        404: _JSON_ERROR,
         422: _JSON_ERROR,
     },
 )
@@ -58,17 +53,17 @@ async def stream_tutor_chat(
     settings: Settings = Depends(get_settings),
 ) -> EventStreamResponse:
     question = validate_request(body)
-    await run_in_threadpool(_check_course_access, session, user, body.course_id)
+    course = await run_in_threadpool(course_for_student, session, user, body.course_id)
 
     query_vector = None
     if not body.request_human_help:  # a canned reply needs no retrieval
         try:
             query_vector = (await llm.embed([question], is_query=True))[0]
         except Exception:
-            # No material is better than no tutor: answer without it.
-            logger.exception("Embedding the question failed; answering without course material")
+            # Without the search there is no material to answer from: the tutor says so.
+            logger.exception("Embedding the question failed; the material cannot be searched")
 
-    course_url = moodle_course_url(settings, body.course_id)
+    course_url = moodle_course_url(settings, course.moodle_course_id)
     turn = await run_in_threadpool(
         prepare_turn,
         session,

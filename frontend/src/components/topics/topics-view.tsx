@@ -2,13 +2,13 @@
 
 import { motion } from "motion/react";
 import { CircleAlert, MessageSquareDashed } from "lucide-react";
+import { CourseScope } from "@/components/courses/course-scope";
 import { Card } from "@/components/ui/card";
 import { useCourseTopics } from "@/lib/api/hooks/use-analytics";
-import { DEMO_COURSE_ID } from "@/lib/config";
 import { tap } from "@/lib/motion";
-import { classConfusion, formatPeriod } from "@/lib/topics";
+import { classConfusion, formatPeriod, NO_MATERIAL_TOPIC } from "@/lib/topics";
 import { ClassThermometer } from "./class-thermometer";
-import { AlertTopicCard, TopicRow } from "./topic-card";
+import { AlertTopicCard, CoverageGapCard, TopicRow } from "./topic-card";
 
 function Skeleton() {
   return (
@@ -21,24 +21,31 @@ function Skeleton() {
 }
 
 export function TopicsView() {
-  const topics = useCourseTopics(DEMO_COURSE_ID);
+  return (
+    <CourseScope
+      title="Temas consultados"
+      description="Lo que tus estudiantes le preguntan al tutor, y dónde el grupo se está confundiendo."
+    >
+      {(course) => <TopicsBoard key={course.id} courseId={course.id} />}
+    </CourseScope>
+  );
+}
+
+function TopicsBoard({ courseId }: { courseId: string }) {
+  const topics = useCourseTopics(courseId);
   const data = topics.data;
 
   const ranked = data ? [...data.topics].sort((a, b) => b.question_count - a.question_count) : [];
-  const alerts = ranked.filter((t) => t.confusion_alert);
-  const rest = ranked.filter((t) => !t.confusion_alert);
+  // "Sin material" is not a topic of the subject but a gap in its documents: it gets its own card.
+  const gap = ranked.find((t) => t.topic === NO_MATERIAL_TOPIC);
+  const covered = ranked.filter((t) => t.topic !== NO_MATERIAL_TOPIC);
+  const alerts = covered.filter((t) => t.confusion_alert);
+  const rest = covered.filter((t) => !t.confusion_alert);
   const maxQuestions = Math.max(1, ...ranked.map((t) => t.question_count));
   const totalQuestions = ranked.reduce((sum, t) => sum + t.question_count, 0);
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-3xl md:text-4xl">Temas consultados</h1>
-        <p className="max-w-prose text-sm text-muted">
-          Lo que tus estudiantes le preguntan al tutor, y dónde el grupo se está confundiendo.
-        </p>
-      </header>
-
       {topics.isPending && <Skeleton />}
 
       {topics.isError && (
@@ -88,6 +95,8 @@ export function TopicsView() {
               </ul>
             </section>
           )}
+
+          {gap && <CoverageGapCard topic={gap} courseId={courseId} />}
 
           {rest.length > 0 && (
             <section aria-labelledby="rest-title">

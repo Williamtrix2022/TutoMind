@@ -3,6 +3,52 @@ import type { components } from "@/lib/api/schema";
 type StudentRisk = components["schemas"]["StudentRisk"];
 type CourseTopicsResponse = components["schemas"]["CourseTopicsResponse"];
 type XaiFactor = components["schemas"]["XaiFactor"];
+type Course = components["schemas"]["Course"];
+
+/** Subject used by the local mocks. */
+export const MOCK_COURSE_ID = "c-calculo";
+
+/** Subjects as their owner sees them. */
+export const MOCK_TEACHER_COURSES: Course[] = [
+  {
+    id: MOCK_COURSE_ID,
+    name: "Cálculo Diferencial",
+    teacher_name: "Laura Gómez",
+    created_at: "2026-08-01T12:00:00Z",
+    join_code: "K7QM2XPA",
+    student_count: 8,
+    pending_count: 2,
+    document_count: 2,
+  },
+  {
+    id: "c-algebra",
+    name: "Álgebra Lineal",
+    teacher_name: "Laura Gómez",
+    created_at: "2026-08-03T12:00:00Z",
+    join_code: "R4TW9HNC",
+    student_count: 0,
+    pending_count: 0,
+    document_count: 0,
+  },
+];
+
+/** Subjects as a student sees them. */
+export const MOCK_STUDENT_COURSES: Course[] = [
+  {
+    id: MOCK_COURSE_ID,
+    name: "Cálculo Diferencial",
+    teacher_name: "Laura Gómez",
+    created_at: "2026-08-01T12:00:00Z",
+    enrollment_status: "approved",
+  },
+  {
+    id: "c-fisica",
+    name: "Física Mecánica",
+    teacher_name: "Mario Pérez",
+    created_at: "2026-08-02T12:00:00Z",
+    enrollment_status: "pending",
+  },
+];
 
 const UPDATED_AT = "2026-11-24T12:00:00Z";
 
@@ -120,7 +166,7 @@ export const MOCK_STUDENTS: StudentRisk[] = [
 ];
 
 export const MOCK_TOPICS: CourseTopicsResponse = {
-  course_id: "demo",
+  course_id: MOCK_COURSE_ID,
   period_start: "2026-11-17T00:00:00Z",
   period_end: "2026-11-24T00:00:00Z",
   topics: [
@@ -131,6 +177,8 @@ export const MOCK_TOPICS: CourseTopicsResponse = {
       confusion_score: 0.82,
       confusion_alert: true,
       sample_questions: ["¿Por qué el límite de h tiende a cero?", "No entiendo cómo simplificar el cociente."],
+      recommendation:
+        "Dedica unos minutos de la próxima clase a Derivadas por definición; revisa las preguntas de ejemplo.",
     },
     {
       topic: "Regla de la cadena",
@@ -139,6 +187,7 @@ export const MOCK_TOPICS: CourseTopicsResponse = {
       confusion_score: 0.71,
       confusion_alert: true,
       sample_questions: ["¿Cuándo uso la regla de la cadena?"],
+      recommendation: "Dedica unos minutos de la próxima clase a Regla de la cadena; revisa las preguntas de ejemplo.",
     },
     {
       topic: "Integrales definidas",
@@ -147,6 +196,16 @@ export const MOCK_TOPICS: CourseTopicsResponse = {
       confusion_score: 0.38,
       confusion_alert: false,
       sample_questions: ["¿Cómo cambio los límites al sustituir?"],
+      recommendation: "Comparte un resumen o ejercicios extra de Integrales definidas.",
+    },
+    {
+      topic: "Sin material",
+      question_count: 7,
+      unique_students: 5,
+      confusion_score: 0.4,
+      confusion_alert: false,
+      sample_questions: ["¿Cómo se resuelven ecuaciones diferenciales?", "¿Qué es una serie de Taylor?"],
+      recommendation: "Sube documentos que cubran estas preguntas.",
     },
     {
       topic: "Límites al infinito",
@@ -174,6 +233,49 @@ export const MOCK_TOPICS: CourseTopicsResponse = {
     },
   ],
 };
+
+type Ticket = components["schemas"]["Ticket"];
+type TicketMessage = components["schemas"]["TicketMessage"];
+
+export const MOCK_TICKETS: Ticket[] = [
+  {
+    ticket_id: "8f2c1a7e-0001",
+    course_id: MOCK_COURSE_ID,
+    course_name: "Cálculo Diferencial",
+    student_id: "s1",
+    student_name: "Camila Torres",
+    reason: "persistent_frustration",
+    status: "open",
+    created_at: "2026-11-27T15:20:00Z",
+    last_question: "Sigo sin entender por qué el límite de h tiende a cero en la definición.",
+  },
+  {
+    ticket_id: "3b9d4e2f-0002",
+    course_id: MOCK_COURSE_ID,
+    course_name: "Cálculo Diferencial",
+    student_id: "s2",
+    student_name: "Andrés Rojas",
+    reason: "student_requested",
+    status: "resolved",
+    created_at: "2026-11-25T10:05:00Z",
+    resolved_at: "2026-11-26T09:00:00Z",
+    last_question: "¿Cuándo uso la regla de la cadena y cuándo la del producto?",
+  },
+];
+
+export const MOCK_TICKET_MESSAGES: TicketMessage[] = [
+  { role: "user", content: "No entiendo la derivada por definición.", created_at: "2026-11-27T15:10:00Z" },
+  {
+    role: "assistant",
+    content: "Vamos paso a paso con $f(x)=x^2$:\n\n$$f'(x)=\\lim_{h\\to 0}\\frac{(x+h)^2-x^2}{h}$$",
+    created_at: "2026-11-27T15:11:00Z",
+  },
+  {
+    role: "user",
+    content: "Sigo sin entender por qué el límite de h tiende a cero en la definición.",
+    created_at: "2026-11-27T15:19:00Z",
+  },
+];
 
 /** Respuesta corta cuando el estudiante pide ayuda humana. */
 export const MOCK_HELP_REPLY =

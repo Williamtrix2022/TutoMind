@@ -7,10 +7,10 @@ Plataforma web educativa (PWA) que combina **tutoría con IA** (RAG sobre el mat
 
 | Rol | Correo | Qué ve |
 |---|---|---|
-| Docente | `docente@tutomind.demo` | Riesgo por estudiante con factores XAI, termómetro del aula y documentos |
-| Estudiante | `ana@tutomind.demo` | Tutor con streaming, ayuda del docente y bloque de estudio |
+| Docente | Se registra con el **código de docente** | Crea sus materias, sube los documentos de cada una, aprueba a sus estudiantes, atiende solicitudes de ayuda y ve riesgo y temas por materia |
+| Estudiante | Se registra libremente | Pide unirse a sus materias con el código que le da el docente; usa el tutor cuando el docente lo aprueba |
 
-La contraseña de las cuentas de demo se entrega en privado. Elige el rol en el selector de la pantalla de login.
+Cada persona crea su cuenta en **Crear cuenta**. Para probar sin crear nada, el servidor puede tener **cuentas de prueba** (1 docente y 3 estudiantes con casos distintos; ver `backend/README_BACKEND.md`), cuya contraseña se entrega en privado.
 
 > **La primera vez puede tardar hasta un minuto:** el servidor gratuito se duerme tras 15 minutos sin uso y la pantalla de login lo despierta al abrirse. Si ves «El servidor está despertando», espera.
 
@@ -66,7 +66,7 @@ El contrato [`docs/openapi.json`](docs/openapi.json) es la **fuente única de ve
 ## ⚖️ Qué es y qué no es (límites honestos)
 
 * **El riesgo es un modelo de reglas ponderadas, no un modelo predictivo entrenado.** Es transparente y verificable (el puntaje es exactamente la suma de los factores), pero los pesos y umbrales son una primera calibración que debe ajustarse con datos reales.
-* **Moodle es simulado.** El cliente de Web Services está escrito y probado contra un Moodle simulado; **no se ha ejecutado contra un Moodle real**. Sin `MOODLE_BASE_URL` se usan datos de demostración y la aplicación lo avisa.
+* **Moodle no está conectado.** El cliente de Web Services está escrito y probado contra un Moodle simulado; **no se ha ejecutado contra un Moodle real**. Sin `MOODLE_BASE_URL`, en producción la sincronización falla con un error claro (los datos simulados solo existen en desarrollo).
 * **El tutor depende de la clave de Gemini.** Sin clave funciona con un cliente offline: no razona, pero presenta con formato limpio los fragmentos relevantes de tu material (con su fuente) y avisa cuando el curso no cubre la pregunta. Sirve para probar y demostrar el flujo, pero es menos capaz. El nivel gratuito de Google puede usar lo que se envíe para mejorar sus modelos: **usa solo material de demostración**.
 * **El tema de cada pregunta es el documento más cercano**, no el concepto. La alerta de confusión exige al menos 3 preguntas de varios estudiantes.
 * **Servidor gratuito:** se duerme sin uso (primera respuesta lenta) y no es para cargas reales.
@@ -94,7 +94,7 @@ cp .env.example .env.local      # NEXT_PUBLIC_API_URL=http://localhost:8000
 npm install && npm run dev
 ```
 
-Usuarios de desarrollo (los crea el seed): `docente@tutomind.demo` y `ana@tutomind.demo`, contraseña `demo12345`. Sin backend, `NEXT_PUBLIC_USE_MOCKS=true` usa respuestas simuladas.
+Usuarios de desarrollo (los crea `python -m app.db.seed`, que solo corre con `ENVIRONMENT=development`): `docente@tutomind.dev` y `ana@tutomind.dev`, contraseña `clave-desarrollo`. Sin backend, `NEXT_PUBLIC_USE_MOCKS=true` usa respuestas simuladas.
 
 ### Pruebas
 ```bash

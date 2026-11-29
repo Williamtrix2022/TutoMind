@@ -1,7 +1,7 @@
-/** Preguntas de arranque: las usan el chat vacío y el inicio del estudiante. */
+/** Starter questions for the empty chat and the student home. They fit any subject's material. */
 export const TUTOR_SUGGESTIONS = [
-  "Explícame la derivada por definición",
-  "Ponme un ejercicio de integrales",
-  "No entiendo la regla de la cadena",
-  "Ayúdame a repasar límites al infinito",
+  "Resume los puntos clave del material",
+  "Explícame un concepto con un ejemplo",
+  "Hazme preguntas para repasar",
+  "Ponme un ejercicio para practicar",
 ];
