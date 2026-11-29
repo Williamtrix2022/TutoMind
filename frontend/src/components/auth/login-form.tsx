@@ -27,7 +27,7 @@ function validate(email: string, password: string): FieldErrors {
 
 export function LoginForm() {
   const router = useRouter();
-  const { authStatus, signIn } = useApp();
+  const { authStatus, role, signIn } = useApp();
   const login = useLogin();
   useServerWakeUp();
   const waking = useAfterDelay(login.isPending, 4000);
@@ -39,8 +39,8 @@ export function LoginForm() {
 
   // Already signed in (or just signed in): go into the app.
   useEffect(() => {
-    if (authStatus === "authenticated") router.replace(safeNext());
-  }, [authStatus, router]);
+    if (authStatus === "authenticated") router.replace(safeNext(role));
+  }, [authStatus, role, router]);
 
   const errors = submitted ? validate(email, password) : {};
 

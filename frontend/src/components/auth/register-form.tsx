@@ -46,7 +46,7 @@ function serverErrors(error: Error | null): { fields: FieldErrors; general: stri
 
 export function RegisterForm() {
   const router = useRouter();
-  const { authStatus, signIn } = useApp();
+  const { authStatus, role, signIn } = useApp();
   const register = useRegister();
   useServerWakeUp();
   const waking = useAfterDelay(register.isPending, 4000);
@@ -60,8 +60,8 @@ export function RegisterForm() {
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
-    if (authStatus === "authenticated") router.replace(safeNext());
-  }, [authStatus, router]);
+    if (authStatus === "authenticated") router.replace(safeNext(role));
+  }, [authStatus, role, router]);
 
   // Editing the form clears the previous server answer.
   const clearServerError = () => {

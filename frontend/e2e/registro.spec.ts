@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { alerta, gotoHydrated, loginStatus, loginWithForm, PASSWORD, registerAccount, TEACHER_CODE, uniqueEmail } from "./helpers";
+import type { Session } from "./helpers";
 
 /** Flow 1: accounts are created from /registro; the teacher code is the only way to be a teacher. */
 test.describe("Registro", () => {
@@ -85,5 +87,41 @@ test.describe("Login", () => {
   test("sin sesión, entrar a una sección privada lleva al login", async ({ page }) => {
     await page.goto("/riesgo");
     await expect(page).toHaveURL(/\/login/);
+  });
+});
+
+/** After a sign-out, the next person to sign in on the same browser may have another role. */
+test.describe("Cambio de cuenta en el mismo navegador", () => {
+  async function signOutFromMaterias(page: Page, teacher: Session) {
+    await loginWithForm(page, teacher.user.email, teacher.password);
+    await gotoHydrated(page, "/materias");
+    await page.getByRole("button", { name: "Cerrar sesión" }).first().click();
+    await expect(page).toHaveURL(/\/login\?next=%2Fmaterias/);
+  }
+
+  async function submitLogin(page: Page, email: string, password: string) {
+    await page.getByLabel("Correo").fill(email);
+    await page.getByLabel("Contraseña", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Entrar" }).click();
+  }
+
+  test("un estudiante que entra tras un docente va a su inicio, no a una sección de docente", async ({ page }) => {
+    const [teacher, student] = await Promise.all([registerAccount("teacher"), registerAccount("student")]);
+    await signOutFromMaterias(page, teacher);
+
+    await submitLogin(page, student.user.email, student.password);
+
+    await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
+    await expect(page.getByRole("heading", { name: "Tus materias" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Solo para docentes" })).toHaveCount(0);
+  });
+
+  test("un docente que vuelve a entrar regresa a la sección donde estaba", async ({ page }) => {
+    const teacher = await registerAccount("teacher");
+    await signOutFromMaterias(page, teacher);
+
+    await submitLogin(page, teacher.user.email, teacher.password);
+
+    await expect(page).toHaveURL(/\/materias$/, { timeout: 30_000 });
   });
 });
