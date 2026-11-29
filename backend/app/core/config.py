@@ -34,9 +34,14 @@ class Settings(BaseSettings):
     retrieval_max_distance: float = 0.65
     retrieval_margin: float = 0.12
 
-    # Moodle Web Services. Empty = no Moodle: simulated demo data is used (services/moodle.py).
+    # Moodle Web Services. Empty = no Moodle (simulated data only in development).
     moodle_base_url: str = ""
     moodle_token: str = ""
+
+    # Secret that turns a sign-up into a teacher account. Empty = nobody can sign up as teacher.
+    teacher_invite_code: str = ""
+    # When set, the server creates the test accounts at startup (app/db/test_accounts.py).
+    test_accounts_password: str = ""
 
     # Signs access tokens (HS256). The default only exists for local development.
     jwt_secret: str = DEV_JWT_SECRET
@@ -50,6 +55,15 @@ class Settings(BaseSettings):
             raise ValueError(
                 "JWT_SECRET must be set to a random value of at least 32 characters "
                 f"when ENVIRONMENT is '{self.environment}'."
+            )
+        if (
+            self.environment != "development"
+            and self.teacher_invite_code
+            and len(self.teacher_invite_code) < 16
+        ):
+            raise ValueError(
+                "TEACHER_INVITE_CODE must be at least 16 characters long "
+                "(it guards teacher accounts)."
             )
         return self
 

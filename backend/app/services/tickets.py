@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.db.models import SupportTicket
+from app.db.models import Course, SupportTicket
 
 
 def _open_ticket_for(session: Session, conversation_id: str, reason: str) -> SupportTicket | None:
@@ -27,8 +27,15 @@ def open_ticket(
     existing = _open_ticket_for(session, conversation_id, reason)
     if existing is not None:
         return existing
+    course = session.get(Course, course_id)
     ticket = SupportTicket(
-        course_id=course_id, student_id=student_id, conversation_id=conversation_id, reason=reason
+        course_id=course_id,
+        student_id=student_id,
+        conversation_id=conversation_id,
+        reason=reason,
+        # Routed to the teacher of this subject: a student with several subjects (and teachers)
+        # reaches the right one.
+        teacher_id=course.teacher_id if course else None,
     )
     try:
         with session.begin_nested():

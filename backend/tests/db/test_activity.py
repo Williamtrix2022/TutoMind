@@ -36,7 +36,7 @@ def world(session):
         )
     session.flush()
     for user_id in ("t1", "s1", "s2"):
-        session.add(Enrollment(course_id="c1", user_id=user_id))
+        session.add(Enrollment(course_id="c1", user_id=user_id, status="approved"))
     session.flush()
     return session
 
@@ -175,7 +175,7 @@ def test_query_count_does_not_grow_with_the_number_of_students(session, world):
                  role="student")
         )  # fmt: skip
         session.flush()
-        session.add(Enrollment(course_id="c1", user_id=user_id))
+        session.add(Enrollment(course_id="c1", user_id=user_id, status="approved"))
     session.flush()
     statements = []
     engine = session.get_bind()

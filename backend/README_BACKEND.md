@@ -49,10 +49,11 @@ PostgreSQL 16 + pgvector. Credenciales de desarrollo en `docker-compose.yml`.
 ```bash
 docker compose up -d db            # levanta Postgres con pgvector
 alembic upgrade head               # crea el esquema
-python -m app.db.seed              # 1 curso (id `demo`), 1 docente y 5 estudiantes
+python -m app.db.seed              # solo desarrollo: 1 materia de ejemplo, 1 docente y 5 estudiantes
 ```
 - Si el puerto 5432 ya está ocupado (por ejemplo, un PostgreSQL instalado en Windows), define `POSTGRES_PORT=5433` y apunta `DATABASE_URL` al mismo puerto: `postgresql+psycopg://tutomind:tutomind@localhost:5433/tutomind`.
-- Usuarios demo: `docente@tutomind.demo`, `ana@tutomind.demo`... con la contraseña `demo12345` (solo desarrollo).
+- Usuarios de ejemplo (solo desarrollo; el script se niega a correr si `ENVIRONMENT` no es `development`): `docente@tutomind.dev`, `ana@tutomind.dev`… con la contraseña de `DEV_SEED_PASSWORD` (por defecto `clave-desarrollo`).
+- **En producción no hay datos de ejemplo:** cada persona crea su cuenta en `POST /auth/register`. Para ser docente hace falta el código secreto `TEACHER_INVITE_CODE` (variable del servidor, mínimo 16 caracteres fuera de desarrollo; sin él, nadie puede registrarse como docente).
 - Nueva migración: `alembic revision -m "descripcion"` (escríbela a mano; `0001_initial.py` es el ejemplo).
 - Dimensión de los embeddings: `EMBEDDING_DIMENSIONS` (1024). Cambiarla exige una migración nueva.
 - Los tests de `tests/db/` usan un Postgres embebido con pgvector (`pgserver`), **sin Docker**. Para usar otro servidor: `TEST_DATABASE_URL=postgresql://...` (se borra el esquema `public`).
@@ -61,7 +62,7 @@ python -m app.db.seed              # 1 curso (id `demo`), 1 docente y 5 estudian
 - `POST /api/v1/auth/login` devuelve un JWT (HS256) con `sub`, `role`, `iat` y `exp` (1 h por defecto).
 - `401` = sesión inválida o ausente (`code: unauthorized`, cabecera `WWW-Authenticate: Bearer`); `403` = rol sin permiso (`code: forbidden`).
 - Credenciales incorrectas: `401` con `code: invalid_credentials`, idéntico para correo inexistente y clave mala (no revela qué correos existen).
-- `role` en el login es solo demo: puede **confirmar** el rol de la cuenta, nunca otorgar otro.
+- `role` en el login está obsoleto: puede **confirmar** el rol de la cuenta, nunca otorgar otro. Se elimina cuando la pantalla de login deje de enviarlo.
 - En endpoints: `Depends(get_current_user)` o `Depends(require_role("teacher"))` (`app/api/deps.py`). El rol se lee de la base de datos, no del token.
 - `JWT_SECRET` es obligatorio (aleatorio, ≥ 32 caracteres) cuando `ENVIRONMENT` no es `development`; la app no arranca sin él.
 
@@ -93,7 +94,7 @@ python -m app.db.seed              # 1 curso (id `demo`), 1 docente y 5 estudian
 - Factores y pesos (`app/services/risk.py`): días sin ingresar 0.30, promedio de notas 0.30, tareas sin entregar 0.15, frustración con el tutor 0.10, uso del tutor 0.10, ayudas abiertas al docente 0.05. Un factor sin datos no aparece; siempre hay al menos uno.
 - Niveles: verde `< 0.40`, amarillo `< 0.65`, rojo `≥ 0.65`. Nota proyectada (escala 5): promedio de notas (3.0 si no hay) menos 0.25 por cada 0.1 de impacto de los demás factores. **Pesos y umbrales son una primera calibración**: ajustarlos con datos reales.
 - Los datos salen de `student_events` (accesos, notas, entregas, plazos vencidos; los alimenta Moodle en #24), de las preguntas al tutor (con su `frustration_score`, que ahora se guarda) y de los tickets abiertos. Ventanas: notas 90 días, entregas 30, tutor 14.
-- `python -m app.db.seed` incluye actividad de demostración: un estudiante verde, dos amarillos y dos rojos (uno de ellos nunca visto).
+- En desarrollo, `python -m app.db.seed` incluye actividad de ejemplo: un estudiante verde, dos amarillos y dos rojos (uno de ellos nunca visto).
 
 ## Temas y termómetro del aula (#23)
 - `GET /api/v1/analytics/courses/{course_id}/topics` (solo docente matriculado): temas de los **últimos 7 días**, con las alertas primero.
@@ -113,7 +114,7 @@ Alimenta el riesgo (#22) con actividad real y enlaza las citas del tutor a Moodl
 
 - **Ingesta:** `python -m app.services.moodle_sync <course_id>` (a mano o con cron). Es idempotente: un índice único (curso, estudiante, tipo, momento, origen) evita duplicados, así que se puede repetir sin miedo. Los usuarios se emparejan por **correo** (sin distinguir mayúsculas) con los estudiantes matriculados en el curso; el resto se cuenta como `usuarios_desconocidos`. El `course_id` de TutoMind es el id del curso en Moodle.
 - **Qué lee** (`app/services/moodle.py`, protocolo REST, un POST por función con el token en el cuerpo, nunca en la URL): `core_enrol_get_enrolled_users` (último acceso y quién es estudiante), `gradereport_user_get_grade_items` (notas), `mod_assign_get_assignments` y `mod_assign_get_submissions` (entregas; vencida sin entrega = plazo incumplido; un borrador no cuenta).
-- **Datos simulados:** sin configuración se usa `SimulatedMoodleClient`, solo para el curso `demo` (5 perfiles: verde, amarillo, rojo, y un estudiante nunca visto). Sus eventos llevan `source = 'simulated'` y cada ejecución **reemplaza** la instantánea anterior (están fechados respecto a "ahora"; si no, se acumularían y subirían el riesgo). Nunca toca datos reales de Moodle. `python -m app.db.seed` los usa.
+- **Datos simulados (solo desarrollo):** sin `MOODLE_BASE_URL`, en desarrollo se usa `SimulatedMoodleClient`, solo para la materia de ejemplo del seed (5 perfiles: verde, amarillo, rojo y un estudiante nunca visto). Sus eventos llevan `source = 'simulated'` y cada ejecución reemplaza la instantánea anterior. **En producción, sin Moodle configurado, la sincronización falla con un error claro en vez de inventar datos.** Una materia se vincula a su curso de Moodle con `moodle_course_id`.
 - **Enlaces:** cada cita del tutor lleva `moodle_url`: el enlace propio del documento (`documents.moodle_url`) o, si no lo tiene, la página del curso en Moodle (solo con `MOODLE_BASE_URL` y un id numérico).
 - **Límites, dichos con franqueza:** el cliente se escribió a partir de las respuestas documentadas de Moodle y se probó contra un Moodle **simulado**; **no se ha probado contra un Moodle real** (revisar los nombres de campo al primer uso). Moodle solo expone el *último* acceso, así que cada ingesta añade como mucho un acceso por estudiante. No hay planificador integrado (usar cron), ni forma todavía de rellenar `documents.moodle_url` desde la API.
 
@@ -122,6 +123,16 @@ Alimenta el riesgo (#22) con actividad real y enlaza las citas del tutor a Moodl
 - **Errores con nombre:** el fallo sale como `LLMError` con `kind` (`rate_limit`, `unavailable`, `other`), que nunca incluye el mensaje del proveedor ni la clave. El tutor responde con un evento `error` específico (`llm_rate_limited`: «recibiendo muchas consultas… espera un minuto»; `llm_unavailable`) y la ingesta deja el documento en `failed` con un motivo que dice qué hacer («Vuelve a subir el documento en unos minutos»).
 - **Documentos atascados:** el archivo se indexa en memoria, así que si el servidor se reinicia a mitad el trabajo se pierde. Por eso: **al arrancar** se marcan como `failed` los documentos `queued`/`processing` de más de 2 minutos (el margen evita pisar a otra instancia viva), y **al listar** los documentos del curso se marcan los de más de 10 minutos. Si el arranque no puede consultar la base de datos, el servidor igualmente arranca.
 - **Límite conocido:** un documento que de verdad tarde más de 10 minutos en indexarse se mostraría como fallido al listar aunque termine después.
+
+## Cuentas de prueba
+Son los **únicos** datos de ejemplo permitidos en producción, y solo existen si se piden:
+- Con `TEST_ACCOUNTS_PASSWORD` configurada (por ejemplo en Render), el servidor las crea al arrancar; si ya existen, solo actualiza la contraseña. A mano: `TEST_ACCOUNTS_PASSWORD=... python -m app.db.test_accounts`. Para borrarlas: `python -m app.db.test_accounts --remove` (borra solo estas cuentas y sus materias).
+- **Docente:** `docente.prueba@tutomind.dev`, dueño de *Cálculo I* (derivadas y límites), *Física I* (cinemática) y *Programación I* (variables y tipos), cada una con su material indexado.
+- **Ana** (`ana.prueba@tutomind.dev`): aprobada en Cálculo I y Física I; riesgo **verde**.
+- **Luis** (`luis.prueba@tutomind.dev`): aprobado en Cálculo I, con notas bajas, tareas sin entregar, frustración y una **solicitud de ayuda abierta**; riesgo **rojo**. Pendiente en Programación I.
+- **María** (`maria.prueba@tutomind.dev`): aprobada en Física I (riesgo **amarillo**), **rechazada** en Cálculo I y **pendiente** en Programación I.
+- Cálculo I muestra **confusión grupal** en «Derivadas» y preguntas **«Sin material»**; Programación I tiene dos solicitudes pendientes para probar la aprobación.
+- Todas usan la misma contraseña (`TEST_ACCOUNTS_PASSWORD`). Sus eventos llevan `source = 'prueba'`.
 
 ## Errores
 Todo error se devuelve con el formato `ErrorResponse` del contrato: `{ "code", "message", "details"? }`.

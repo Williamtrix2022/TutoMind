@@ -1,3 +1,4 @@
+import secrets
 from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
@@ -31,6 +32,14 @@ MESSAGE_ROLES = ("user", "assistant")
 TICKET_REASONS = ("student_requested", "persistent_frustration", "repeated_failure")
 TICKET_STATUSES = ("open", "resolved")
 EVENT_TYPES = ("login", "grade", "submission", "missed_deadline")
+ENROLLMENT_STATUSES = ("pending", "approved", "rejected")
+# No 0/O or 1/I: a code is dictated in class and typed by hand.
+JOIN_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+JOIN_CODE_LENGTH = 8
+
+
+def generate_join_code() -> str:
+    return "".join(secrets.choice(JOIN_CODE_ALPHABET) for _ in range(JOIN_CODE_LENGTH))
 
 
 def _in(column: str, values: tuple[str, ...]) -> str:
@@ -54,18 +63,29 @@ class User(Base):
 
 
 class Course(Base):
-    __tablename__ = "courses"
+    """A subject. It belongs to one teacher, who manages its documents and its students."""
 
-    # Matches the Moodle course id used in the API path (`/courses/{course_id}`).
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    __tablename__ = "courses"
+    __table_args__ = (UniqueConstraint("join_code", name="uq_courses_join_code"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=new_id)
     name: Mapped[str] = mapped_column(String(200))
+    teacher_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    # What a student types to ask to join; the teacher can regenerate it.
+    join_code: Mapped[str] = mapped_column(String(16), default=generate_join_code)
+    moodle_course_id: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = _created_at()
 
 
 class Enrollment(Base):
-    """Who belongs to a course: students and its teacher."""
+    """A student in a subject. Access to the tutor needs the teacher's approval."""
 
     __tablename__ = "enrollments"
+    __table_args__ = (
+        CheckConstraint(_in("status", ENROLLMENT_STATUSES), name="ck_enrollments_status"),
+    )
 
     course_id: Mapped[str] = mapped_column(
         ForeignKey("courses.id", ondelete="CASCADE"), primary_key=True
@@ -73,6 +93,11 @@ class Enrollment(Base):
     user_id: Mapped[str] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending")
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Document(Base):
@@ -183,6 +208,11 @@ class SupportTicket(Base):
     )
     reason: Mapped[str] = mapped_column(String(30))
     status: Mapped[str] = mapped_column(String(20), default="open", server_default="open")
+    # The subject's teacher when the ticket was opened: who must answer it.
+    teacher_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
 
 

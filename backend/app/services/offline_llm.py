@@ -1,6 +1,6 @@
 """`LLMClient` that works with no API key: lexical embeddings and a stand-in tutor.
 
-Used when `GEMINI_API_KEY` is empty, so the whole product can be developed, tested and demoed
+Used when `GEMINI_API_KEY` is empty, so the whole product can be developed, tested and shown
 offline. The stand-in does not reason: it **presents the course material it was given**, cleanly
 (a friendly heading, the sentences that best answer the question as bullets, the material's
 worked example and its source). With no relevant material it says so honestly instead of

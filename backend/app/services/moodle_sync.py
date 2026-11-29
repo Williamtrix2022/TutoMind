@@ -39,7 +39,9 @@ def sync_course(
         raise UnknownCourseError(course_id)
 
     source = getattr(client, "source", "moodle")
-    events = client.fetch_events(course_id, now)
+    # The subject may be linked to a Moodle course with another id.
+    course = session.get(Course, course_id)
+    events = client.fetch_events(course.moodle_course_id or course_id, now)
     if source == "simulated":
         # Simulated data is dated relative to "now", so each run is a fresh snapshot: replace the
         # previous one instead of piling up (which would inflate, say, missed deadlines). Real
@@ -54,7 +56,11 @@ def sync_course(
         for user_id, email in session.execute(
             select(User.id, User.email)
             .join(Enrollment, Enrollment.user_id == User.id)
-            .where(Enrollment.course_id == course_id, User.role == "student")
+            .where(
+                Enrollment.course_id == course_id,
+                Enrollment.status == "approved",
+                User.role == "student",
+            )
         )
     }
 
@@ -103,7 +109,7 @@ def run_sync(session: Session, settings: Settings, course_id: str, now: datetime
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Sync Moodle activity into TutoMind.")
-    parser.add_argument("course_id", help="Course id (the Moodle course id, or `demo`).")
+    parser.add_argument("course_id", help="TutoMind subject id (linked to its Moodle course).")
     args = parser.parse_args(argv)
 
     from app.db.session import get_session_factory
@@ -114,7 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         if client.source == "simulated":
             print(
                 "AVISO: Moodle no está configurado (MOODLE_BASE_URL / MOODLE_TOKEN): "
-                "se usan datos SIMULADOS de demostración.",
+                "se usan datos SIMULADOS (solo desarrollo).",
                 file=sys.stderr,
             )
         with get_session_factory()() as session:

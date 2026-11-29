@@ -23,7 +23,8 @@ import httpx
 from app.core.config import Settings
 
 REST_PATH = "/webservice/rest/server.php"
-DEMO_COURSE_ID = "demo"
+# The only course the simulation knows: the local development course (`python -m app.db.seed`).
+SIMULATED_COURSE_ID = "curso-ejemplo"
 
 
 class MoodleError(Exception):
@@ -138,51 +139,54 @@ class MoodleWebServiceClient:
         return events
 
 
-# Demo profiles for the simulation, by email: (days ago, type, value, scale).
+# Development profiles for the simulation, by email: (days ago, type, value, scale).
 # One student per situation: ana green, luis red, maria and sofia yellow; carlos never seen.
-_DEMO_EVENTS: dict[str, list[tuple[float, str, float | None, float | None]]] = {
-    "ana@tutomind.demo": [
+_SIMULATED_EVENTS: dict[str, list[tuple[float, str, float | None, float | None]]] = {
+    "ana@tutomind.dev": [
         (0.3, "login", None, None), (1, "submission", None, None), (2, "submission", None, None),
         (4, "submission", None, None), (6, "grade", 4.5, 5), (12, "grade", 4.2, 5),
     ],
-    "luis@tutomind.demo": [
+    "luis@tutomind.dev": [
         (12, "login", None, None), (10, "grade", 2.0, 5), (20, "grade", 1.8, 5),
         (3, "missed_deadline", None, None), (8, "missed_deadline", None, None),
         (15, "missed_deadline", None, None),
     ],
-    "maria@tutomind.demo": [
+    "maria@tutomind.dev": [
         (5, "login", None, None), (9, "grade", 3.2, 5), (4, "missed_deadline", None, None),
     ],
-    "sofia@tutomind.demo": [(6, "login", None, None), (14, "grade", 3.0, 5)],
+    "sofia@tutomind.dev": [(6, "login", None, None), (14, "grade", 3.0, 5)],
 }  # fmt: skip
 
 
 class SimulatedMoodleClient:
-    """Demo data for the `demo` course when no Moodle is configured. Always says it is simulated."""
+    """Development data for the local example course. Always labelled as simulated."""
 
     source = "simulated"
 
     def fetch_events(self, course_id: str, now: datetime) -> list[MoodleEvent]:
-        if course_id != DEMO_COURSE_ID:
+        if course_id != SIMULATED_COURSE_ID:
             return []
         return [
             MoodleEvent(email, kind, value, scale, now - timedelta(days=days), self.source)
-            for email, events in _DEMO_EVENTS.items()
+            for email, events in _SIMULATED_EVENTS.items()
             for days, kind, value, scale in events
         ]
 
 
 def get_moodle_client(settings: Settings) -> MoodleClient:
-    """The real client when Moodle is configured, the simulation when it is not."""
+    """The real client when Moodle is configured. The simulation exists only in development:
+    in production a missing configuration is an error, never invented data."""
     if not settings.moodle_base_url:
+        if settings.environment != "development":
+            raise MoodleError("Moodle no está configurado (faltan MOODLE_BASE_URL y MOODLE_TOKEN).")
         return SimulatedMoodleClient()
     if not settings.moodle_token:
         raise MoodleError("MOODLE_BASE_URL está configurada pero falta MOODLE_TOKEN.")
     return MoodleWebServiceClient(settings.moodle_base_url, settings.moodle_token)
 
 
-def moodle_course_url(settings: Settings, course_id: str) -> str | None:
-    """Link to the course page in Moodle. Only for real Moodle course ids (numeric)."""
-    if not settings.moodle_base_url or not course_id.isdigit():
+def moodle_course_url(settings: Settings, moodle_course_id: str | None) -> str | None:
+    """Link to the course page in Moodle, for a subject linked to a (numeric) Moodle course."""
+    if not settings.moodle_base_url or not moodle_course_id or not moodle_course_id.isdigit():
         return None
-    return f"{settings.moodle_base_url.rstrip('/')}/course/view.php?id={course_id}"
+    return f"{settings.moodle_base_url.rstrip('/')}/course/view.php?id={moodle_course_id}"

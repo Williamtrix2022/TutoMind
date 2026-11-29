@@ -1,5 +1,8 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "no_default_material: the course starts without the generic document test_tutor adds",
+]
 addopts = "-q"
 
 [tool.ruff]
