@@ -43,6 +43,12 @@ Variables de entorno o archivo `.env` (ver `.env.example`). Hoy:
 | `GEMINI_API_KEY` | vacío | Clave gratuita de [Google AI Studio](https://aistudio.google.com/apikey). **Sin clave** el backend usa un cliente offline (embeddings léxicos y tutor de prueba) para poder desarrollar y probar |
 | `LLM_MODEL` | `gemini-3.5-flash-lite` | Modelo del tutor (responde en ~1 s; los «flash» normales piensan y tardan 24 s o más; `gemini-2.5-flash` ya no se ofrece a cuentas nuevas) |
 | `EMBEDDING_MODEL` | `gemini-embedding-001` | Modelo de embeddings (se pide a 1024 dimensiones y se normaliza) |
+| `TEACHER_INVITE_CODE` | vacío | Código que convierte un registro en cuenta de docente (mín. 16 caracteres fuera de `development`) |
+| `TEST_ACCOUNTS_PASSWORD` | vacío | Con valor, crea las cuentas de prueba al arrancar |
+| `DEV_SEED_PASSWORD` | `clave-desarrollo` | Contraseña de los usuarios de `python -m app.db.seed` (solo desarrollo) |
+| `POSTGRES_PORT` | `5432` | Solo para `docker compose` (puerto local de Postgres) |
+
+Hay **un `.env` por aplicación**: `backend/.env` (este) y `frontend/.env.local`. Next.js solo lee los `.env` de su carpeta e incrusta en el navegador todo lo `NEXT_PUBLIC_*`, así que mezclar ambos en un único archivo arriesgaría exponer secretos como `JWT_SECRET` o `GEMINI_API_KEY`.
 
 ## Base de datos
 PostgreSQL 16 + pgvector. Credenciales de desarrollo en `docker-compose.yml`.
