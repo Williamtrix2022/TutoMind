@@ -3,6 +3,8 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 import type { InputHTMLAttributes, ReactNode } from "react";
+import type { Role } from "@/lib/types";
+import { isTeacherRoute } from "./role-guard";
 
 export const inputClass =
   "w-full rounded-2xl border bg-canvas px-4 py-3 text-base text-fg outline-none transition-colors placeholder:text-muted focus:border-primary";
@@ -11,10 +13,15 @@ export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
-/** Internal routes only: prevents open redirects through `?next=`. */
-export function safeNext(): string {
+/**
+ * Where to go after signing in. Internal routes only (prevents open redirects through `?next=`),
+ * and only routes the signed-in role may open: after a teacher signs out on /materias, a student
+ * signing in on the same browser goes to their home, not to a teacher-only page.
+ */
+export function safeNext(role: Role): string {
   const next = new URLSearchParams(window.location.search).get("next");
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  if (!next || !next.startsWith("/") || next.startsWith("//")) return "/";
+  return role !== "teacher" && isTeacherRoute(next) ? "/" : next;
 }
 
 interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "className"> {
