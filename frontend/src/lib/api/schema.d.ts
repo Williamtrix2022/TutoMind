@@ -21,6 +21,214 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crear una cuenta
+         * @description Sin `teacher_invite_code` la cuenta es de estudiante. Con el código de invitación correcto (variable `TEACHER_INVITE_CODE` del servidor) es de docente; un código incorrecto da 422 `invalid_invite_code` y no crea nada. Devuelve la sesión iniciada.
+         */
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mis materias
+         * @description Docente: las materias que creó, con su código de inscripción y conteos. Estudiante: las materias a las que pidió unirse, con el estado de su solicitud.
+         */
+        get: operations["listMyCourses"];
+        put?: never;
+        /**
+         * Crear una materia
+         * @description Solo rol `teacher`. El docente queda como dueño y se genera su código de inscripción.
+         */
+        post: operations["createCourse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Renombrar una materia
+         * @description Solo el docente dueño de la materia.
+         */
+        patch: operations["updateCourse"];
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/join-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Generar un código de inscripción nuevo
+         * @description Solo el docente dueño. El código anterior deja de servir; las matrículas existentes no cambian.
+         */
+        post: operations["regenerateJoinCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estudiantes y solicitudes de una materia
+         * @description Solo el docente dueño. Sin `status` devuelve todas; las pendientes primero.
+         */
+        get: operations["listCourseEnrollments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/enrollments/{student_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Aprobar o rechazar a un estudiante
+         * @description Solo el docente dueño. `rejected` sobre un estudiante ya aprobado le retira el acceso a la materia.
+         */
+        patch: operations["decideEnrollment"];
+        trace?: never;
+    };
+    "/api/v1/enrollments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pedir unirse a una materia con su código
+         * @description Solo rol `student`. Crea una solicitud `pending` que el docente aprueba o rechaza; hasta entonces el tutor no está disponible en esa materia. Código inexistente: 404. Ya pendiente o aprobada: 409. Tras un rechazo se puede volver a pedir.
+         */
+        post: operations["requestEnrollment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Eliminar un documento de la materia
+         * @description Solo el docente dueño. Borra el documento y sus fragmentos: el tutor deja de usarlo.
+         */
+        delete: operations["deleteCourseDocument"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Solicitudes de ayuda de mis estudiantes
+         * @description Solo rol `teacher`. Las solicitudes de todas las materias del docente, más recientes primero.
+         */
+        get: operations["listMyTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tickets/{ticket_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Detalle de una solicitud con la conversación
+         * @description Solo el docente al que está asignada.
+         */
+        get: operations["getTicket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Marcar una solicitud como atendida (o reabrirla)
+         * @description Solo el docente al que está asignada.
+         */
+        patch: operations["updateTicket"];
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/documents": {
         parameters: {
             query?: never;
@@ -30,13 +238,13 @@ export interface paths {
         };
         /**
          * Listar los documentos del curso y su estado de indexación
-         * @description Solo rol `teacher`. Más recientes primero. El frontend consulta este endpoint cada ~3 s mientras haya documentos en `queued` o `processing`.
+         * @description Solo el docente dueño de la materia. Más recientes primero. El frontend consulta este endpoint cada ~3 s mientras haya documentos en `queued` o `processing`.
          */
         get: operations["listCourseDocuments"];
         put?: never;
         /**
          * Subir documento del curso (PDF, DOCX, PPTX) para indexación RAG
-         * @description Solo rol `teacher`.
+         * @description Solo el docente dueño de la materia.
          */
         post: operations["uploadCourseDocument"];
         delete?: never;
@@ -56,7 +264,7 @@ export interface paths {
         put?: never;
         /**
          * Chat con el tutor (streaming SSE)
-         * @description Devuelve `text/event-stream`. Cada evento `data:` contiene un `TutorStreamEvent` en JSON. El contenido de `token` es Markdown con LaTeX (`$inline$`, `$$block$$`) y bloques de código.
+         * @description Devuelve `text/event-stream`. Cada evento `data:` contiene un `TutorStreamEvent` en JSON. El contenido de `token` es Markdown con LaTeX (`$inline$`, `$$block$$`) y bloques de código. El tutor responde **solo** con los documentos de la materia: si no encuentra material, lo dice sin inventar. El estudiante necesita una matrícula aprobada en la materia: 403 `enrollment_pending` o `not_enrolled` si no la tiene; 404 si la materia o la conversación no existen. Las solicitudes de ayuda van al docente dueño de la materia.
          */
         post: operations["streamTutorChat"];
         delete?: never;
@@ -74,7 +282,7 @@ export interface paths {
         };
         /**
          * Riesgo académico por estudiante con explicabilidad (XAI)
-         * @description Solo rol `teacher`.
+         * @description Solo el docente dueño de la materia. Incluye solo estudiantes con matrícula aprobada.
          */
         get: operations["getCourseRisk"];
         put?: never;
@@ -94,7 +302,7 @@ export interface paths {
         };
         /**
          * Temas más consultados y alertas de confusión
-         * @description Solo rol `teacher`.
+         * @description Solo el docente dueño de la materia. Cada tema trae una recomendación para el docente. El tema `Sin material` agrupa preguntas que el tutor no pudo responder con los documentos subidos.
          */
         get: operations["getCourseTopics"];
         put?: never;
@@ -131,8 +339,107 @@ export interface components {
             email: string;
             /** Format: password */
             password: string;
-            /** @description Solo para modo demo; en producción el rol lo determina Moodle. */
+            /**
+             * @deprecated
+             * @description Obsoleto: el rol lo define la cuenta. Se elimina cuando la pantalla de login deje de enviarlo.
+             */
             role?: components["schemas"]["Role"];
+        };
+        RegisterRequest: {
+            name: string;
+            /** Format: email */
+            email: string;
+            /** Format: password */
+            password: string;
+            /** @description Código de invitación para crear una cuenta de docente. Omitir para una cuenta de estudiante. */
+            teacher_invite_code?: string | null;
+        };
+        /** @enum {string} */
+        EnrollmentStatus: "pending" | "approved" | "rejected";
+        /** @description Una materia vista por el usuario que la consulta. Los campos de conteo y el código solo llegan al docente dueño; `enrollment_status` solo al estudiante. */
+        Course: {
+            id: string;
+            name: string;
+            teacher_name: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Código de inscripción (solo docente dueño) */
+            join_code?: string | null;
+            /** @description Estudiantes aprobados (solo docente dueño) */
+            student_count?: number | null;
+            /** @description Solicitudes pendientes (solo docente dueño) */
+            pending_count?: number | null;
+            /** @description Documentos subidos (solo docente dueño) */
+            document_count?: number | null;
+            /** @description Estado de la solicitud del estudiante (solo estudiante) */
+            enrollment_status?: components["schemas"]["EnrollmentStatus"] | null;
+        };
+        CourseListResponse: {
+            courses: components["schemas"]["Course"][];
+        };
+        CourseCreateRequest: {
+            name: string;
+        };
+        CourseUpdateRequest: {
+            name: string;
+        };
+        JoinCourseRequest: {
+            join_code: string;
+        };
+        Enrollment: {
+            course_id: string;
+            student_id: string;
+            name: string;
+            /** Format: email */
+            email: string;
+            status: components["schemas"]["EnrollmentStatus"];
+            /** Format: date-time */
+            requested_at: string;
+            /** Format: date-time */
+            decided_at?: string | null;
+        };
+        EnrollmentListResponse: {
+            course_id: string;
+            enrollments: components["schemas"]["Enrollment"][];
+        };
+        EnrollmentDecision: {
+            /** @enum {string} */
+            status: "approved" | "rejected";
+        };
+        /** @enum {string} */
+        TicketStatus: "open" | "resolved";
+        Ticket: {
+            ticket_id: string;
+            course_id: string;
+            course_name: string;
+            student_id: string;
+            student_name: string;
+            /** @enum {string} */
+            reason: "student_requested" | "persistent_frustration" | "repeated_failure";
+            status: components["schemas"]["TicketStatus"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            resolved_at?: string | null;
+            /** @description Última pregunta del estudiante antes de pedir ayuda */
+            last_question?: string | null;
+        };
+        TicketListResponse: {
+            tickets: components["schemas"]["Ticket"][];
+        };
+        TicketMessage: {
+            /** @enum {string} */
+            role: "user" | "assistant";
+            content: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        TicketDetail: {
+            ticket: components["schemas"]["Ticket"];
+            messages: components["schemas"]["TicketMessage"][];
+        };
+        TicketUpdate: {
+            status: components["schemas"]["TicketStatus"];
         };
         LoginResponse: {
             access_token: string;
@@ -286,6 +593,8 @@ export interface components {
             /** @description true si la confusión grupal supera el umbral */
             confusion_alert: boolean;
             sample_questions?: string[];
+            /** @description Qué puede hacer el docente con este tema */
+            recommendation?: string | null;
         };
         CourseTopicsResponse: {
             course_id: string;
@@ -308,8 +617,11 @@ export interface components {
         };
     };
     parameters: {
-        /** @description ID del curso (corresponde al curso en Moodle) */
+        /** @description ID de la materia */
         CourseId: string;
+        DocumentId: string;
+        StudentId: string;
+        TicketId: string;
     };
     requestBodies: never;
     headers: never;
@@ -343,12 +655,338 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Cuenta creada y sesión iniciada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listMyCourses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Materias del usuario */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseListResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    createCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Materia creada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    updateCourse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID de la materia */
+                course_id: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Materia actualizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    regenerateJoinCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID de la materia */
+                course_id: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Materia con el código nuevo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listCourseEnrollments: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["EnrollmentStatus"];
+            };
+            header?: never;
+            path: {
+                /** @description ID de la materia */
+                course_id: components["parameters"]["CourseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Matrículas de la materia */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrollmentListResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    decideEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID de la materia */
+                course_id: components["parameters"]["CourseId"];
+                student_id: components["parameters"]["StudentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnrollmentDecision"];
+            };
+        };
+        responses: {
+            /** @description Matrícula actualizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Enrollment"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    requestEnrollment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinCourseRequest"];
+            };
+        };
+        responses: {
+            /** @description Solicitud enviada al docente */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Course"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteCourseDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID de la materia */
+                course_id: components["parameters"]["CourseId"];
+                document_id: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Documento eliminado */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMyTickets: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["TicketStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Solicitudes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketListResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Solicitud y conversación */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketUpdate"];
+            };
+        };
+        responses: {
+            /** @description Solicitud actualizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ticket"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     listCourseDocuments: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description ID del curso (corresponde al curso en Moodle) */
+                /** @description ID de la materia */
                 course_id: components["parameters"]["CourseId"];
             };
             cookie?: never;
@@ -367,6 +1005,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     uploadCourseDocument: {
@@ -374,7 +1013,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description ID del curso (corresponde al curso en Moodle) */
+                /** @description ID de la materia */
                 course_id: components["parameters"]["CourseId"];
             };
             cookie?: never;
@@ -403,8 +1042,10 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             413: components["responses"]["Error"];
             415: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     streamTutorChat: {
@@ -430,6 +1071,8 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };
@@ -440,7 +1083,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description ID del curso (corresponde al curso en Moodle) */
+                /** @description ID de la materia */
                 course_id: components["parameters"]["CourseId"];
             };
             cookie?: never;
@@ -459,6 +1102,7 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getCourseTopics: {
@@ -466,7 +1110,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description ID del curso (corresponde al curso en Moodle) */
+                /** @description ID de la materia */
                 course_id: components["parameters"]["CourseId"];
             };
             cookie?: never;

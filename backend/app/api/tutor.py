@@ -46,6 +46,8 @@ def _check_course_access(session: Session, user: User, course_id: str) -> None:
     responses={
         200: {"description": "Flujo de eventos del tutor", "model": TutorStreamEvent},
         401: _JSON_ERROR,
+        403: _JSON_ERROR,
+        404: _JSON_ERROR,
         422: _JSON_ERROR,
     },
 )
