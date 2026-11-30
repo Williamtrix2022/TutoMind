@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="TutoMind. Tutor inteligente y analítica de riesgo académico explicable">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1280" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#03174C"/>
+      <stop offset="1" stop-color="#0D256C"/>
+    </linearGradient>
+    <linearGradient id="logo" x1="4" y1="2" x2="44" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8e97fd"/>
+      <stop offset="1" stop-color="#d9a5b3"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8E97FD" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#8E97FD" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#D9A5B3" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#D9A5B3" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1280" height="360" rx="32" fill="url(#bg)"/>
+  <circle cx="1080" cy="80" r="260" fill="url(#glow)"/>
+  <circle cx="1180" cy="330" r="200" fill="url(#glow2)"/>
+
+  <!-- Órbitas decorativas -->
+  <g fill="none" stroke="#ffffff" stroke-opacity="0.10" stroke-dasharray="3 7">
+    <circle cx="1040" cy="180" r="70"/>
+    <circle cx="1040" cy="180" r="112"/>
+    <circle cx="1040" cy="180" r="154"/>
+  </g>
+  <circle cx="1040" cy="180" r="34" fill="#8E97FD"/>
+  <circle cx="1040" cy="26" r="7" fill="#8E97FD"/>
+  <circle cx="1152" cy="180" r="6" fill="#D9A5B3"/>
+  <circle cx="970" cy="180" r="5" fill="#FFCF86"/>
+
+  <!-- Logo de la app (mismo dibujo que frontend/public/icon.svg) -->
+  <g transform="translate(96 108) scale(3)">
+    <rect x="1" y="1" width="46" height="46" rx="14" fill="url(#logo)"/>
+    <path d="M15 1h18a14 14 0 0 1 14 14v1C36 8 12 8 1 16v-1A14 14 0 0 1 15 1Z" fill="#fff" opacity="0.16"/>
+    <g fill="none" stroke="#03174c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 18.5Q24 8 36 18.5"/>
+      <path d="M24 13.2V35"/>
+    </g>
+    <g fill="#03174c">
+      <circle cx="12" cy="18.5" r="3"/>
+      <circle cx="36" cy="18.5" r="3"/>
+      <circle cx="24" cy="36" r="3.4"/>
+    </g>
+    <circle cx="24" cy="13.2" r="4" fill="#ffcf86" stroke="#03174c" stroke-width="2.2"/>
+  </g>
+
+  <g font-family="'Plus Jakarta Sans', 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="276" y="178" font-size="76" fill="#FFFFFF" font-weight="400">Tuto<tspan font-weight="800">Mind</tspan></text>
+    <text x="280" y="226" font-size="26" fill="#C9CDF8">Tutor inteligente con IA y riesgo académico explicable</text>
+    <g font-size="17" font-weight="600">
+      <rect x="280" y="252" width="150" height="36" rx="18" fill="#6CB28E" fill-opacity="0.18" stroke="#6CB28E" stroke-opacity="0.5"/>
+      <text x="355" y="276" text-anchor="middle" fill="#A8E0C2">Tutor RAG</text>
+      <rect x="442" y="252" width="160" height="36" rx="18" fill="#F4B63F" fill-opacity="0.18" stroke="#F4B63F" stroke-opacity="0.5"/>
+      <text x="522" y="276" text-anchor="middle" fill="#FAD78F">Semáforo XAI</text>
+      <rect x="614" y="252" width="150" height="36" rx="18" fill="#D9A5B3" fill-opacity="0.18" stroke="#D9A5B3" stroke-opacity="0.5"/>
+      <text x="689" y="276" text-anchor="middle" fill="#EFCBD5">PWA móvil</text>
+    </g>
+  </g>
+</svg>
