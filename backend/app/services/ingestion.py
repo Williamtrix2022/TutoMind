@@ -20,6 +20,9 @@ GENERIC_FAILURE = "No se pudo indexar el documento. Inténtalo de nuevo."
 RATE_LIMIT_FAILURE = (
     "Se alcanzó el límite de uso del servicio de IA. Vuelve a subir el documento en unos minutos."
 )
+DAILY_QUOTA_FAILURE = (
+    "Se agotó la cuota diaria del servicio de IA. Vuelve a subir el documento mañana."
+)
 UNAVAILABLE_FAILURE = "El servicio de IA no respondió. Vuelve a subir el documento en unos minutos."
 STALE_MESSAGE = (
     "La indexación se interrumpió (el servidor se reinició). Vuelve a subir el documento."
@@ -28,7 +31,8 @@ STALE_MESSAGE = (
 # Indexing runs in memory (the file is not kept), so a restart loses the job for good. Anything
 # still "in progress" afterwards would stay so forever; these limits turn it into a clear failure.
 STARTUP_GRACE = timedelta(minutes=2)  # a boot only fails jobs older than this (a peer may be live)
-STALE_AFTER = timedelta(minutes=10)  # when listing, anything this old cannot still be running
+# Indexing is paced to the AI quota (~80 chunks a minute), so a long document takes a while.
+STALE_AFTER = timedelta(minutes=30)  # when listing, anything this old cannot still be running
 
 
 def fail_stale_documents(
@@ -62,6 +66,8 @@ def _failure_message(error: Exception) -> str:
     """What the teacher is told. Never the provider's own text."""
     if isinstance(error, LLMError) and error.kind == "rate_limit":
         return RATE_LIMIT_FAILURE
+    if isinstance(error, LLMError) and error.kind == "daily_quota":
+        return DAILY_QUOTA_FAILURE
     if isinstance(error, LLMError) and error.kind == "unavailable":
         return UNAVAILABLE_FAILURE
     return GENERIC_FAILURE

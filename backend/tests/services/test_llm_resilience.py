@@ -16,9 +16,31 @@ SECRET = "secret-api-key-123"
 class ApiError(Exception):
     """Shaped like google.genai.errors.APIError: carries the HTTP status in `.code`."""
 
-    def __init__(self, code: int):
+    def __init__(self, code: int, details: object = None):
         super().__init__(f"{code} error calling the API with key {SECRET}")
         self.code = code
+        self.details = details
+
+
+def quota_error(quota_id: str, retry_delay: str | None = None) -> ApiError:
+    """A 429 shaped like Gemini's: QuotaFailure names the quota, RetryInfo says how long."""
+    details = [
+        {
+            "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+            "violations": [{"quotaId": quota_id}],
+        }
+    ]
+    if retry_delay:
+        details.append(
+            {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": retry_delay}
+        )
+    return ApiError(
+        429, {"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "details": details}}
+    )
+
+
+PER_MINUTE = "EmbedContentRequestsPerMinutePerProjectPerModel-FreeTier"
+PER_DAY = "EmbedContentRequestsPerDayPerProjectPerModel-FreeTier"
 
 
 class FlakyModels:
@@ -29,6 +51,7 @@ class FlakyModels:
         self.error = error or ApiError(503)
         self.embed_calls = 0
         self.stream_calls = 0
+        self.batches: list[int] = []
 
     def _maybe_fail(self, call: int) -> None:
         if call in self.failures:
@@ -37,6 +60,7 @@ class FlakyModels:
     async def embed_content(self, *, model, contents, config):
         self.embed_calls += 1
         self._maybe_fail(self.embed_calls)
+        self.batches.append(len(contents))
         values = [3.0, 4.0] + [0.0] * 6
         return SimpleNamespace(embeddings=[SimpleNamespace(values=values) for _ in contents])
 
@@ -51,26 +75,30 @@ class FlakyModels:
         return chunks()
 
 
-def make(models: FlakyModels):
-    settings = Settings(_env_file=None, embedding_dimensions=8, gemini_api_key=SECRET)
+def make(models: FlakyModels, **overrides):
+    settings = Settings(_env_file=None, embedding_dimensions=8, gemini_api_key=SECRET, **overrides)
     return GeminiClient(settings, client=SimpleNamespace(aio=SimpleNamespace(models=models)))
 
 
 @pytest.fixture(autouse=True)
 def slept(monkeypatch):
-    """Record the waits instead of really waiting."""
+    """Record the waits instead of really waiting; time moves forward by what was waited."""
     waits: list[float] = []
+    clock = {"now": 1000.0}
 
     async def fake_sleep(seconds):
         waits.append(seconds)
+        clock["now"] += seconds
 
     monkeypatch.setattr(llm_module.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(llm_module.time, "monotonic", lambda: clock["now"])
     monkeypatch.setattr(llm_module, "RETRY_DELAYS", (0.5, 1.5))
+    monkeypatch.setattr(llm_module, "_document_budget", llm_module._MinuteBudget())
     return waits
 
 
-def embed(client, texts=("a",)):
-    return asyncio.run(client.embed(list(texts)))
+def embed(client, texts=("a",), *, is_query=False):
+    return asyncio.run(client.embed(list(texts), is_query=is_query))
 
 
 def stream(client):
@@ -99,13 +127,14 @@ class TestEmbeddings:
         assert error.value.kind == "unavailable"
         assert models.embed_calls == 3
 
-    def test_the_free_tier_limit_is_recognised(self):
+    def test_a_question_does_not_wait_out_the_free_tier_limit(self, slept):
         models = FlakyModels(failures={1, 2, 3}, error=ApiError(429))
 
         with pytest.raises(LLMError) as error:
-            embed(make(models))
+            embed(make(models), is_query=True)
 
         assert error.value.kind == "rate_limit"
+        assert models.embed_calls == 3 and slept == [0.5, 1.5]
 
     def test_a_request_error_is_not_retried(self, slept):
         models = FlakyModels(failures={1}, error=ApiError(400))
@@ -140,15 +169,77 @@ class TestEmbeddings:
         vectors = embed(make(models), [str(i) for i in range(250)])
 
         assert len(vectors) == 250
-        assert models.embed_calls == 4  # 3 batches + 1 retry
+        assert models.embed_calls == 5  # 4 batches of up to 80 + 1 retry
 
     def test_the_error_never_carries_the_provider_message_or_the_key(self):
-        models = FlakyModels(failures={1, 2, 3}, error=ApiError(429))
+        models = FlakyModels(failures=range(1, 10), error=ApiError(429))
 
         with pytest.raises(LLMError) as error:
             embed(make(models))
 
         assert SECRET not in str(error.value)
+
+
+class TestDocumentQuota:
+    """Indexing runs in the background: it paces itself and waits out a per-minute limit."""
+
+    def test_a_per_minute_limit_is_waited_out_as_gemini_asks(self, slept):
+        models = FlakyModels(failures={1}, error=quota_error(PER_MINUTE, retry_delay="37s"))
+
+        assert len(embed(make(models))) == 1
+        assert models.embed_calls == 2
+        assert slept == [38.0]  # the 37 s Gemini asked for, plus a second of margin
+
+    def test_without_a_retry_delay_it_waits_a_conservative_while(self, slept):
+        models = FlakyModels(failures={1, 2}, error=quota_error(PER_MINUTE))
+
+        assert len(embed(make(models))) == 1
+        assert slept == [31.0, 61.0]
+
+    def test_it_gives_up_when_the_limit_does_not_clear(self, slept):
+        models = FlakyModels(failures=range(1, 10), error=quota_error(PER_MINUTE, "10s"))
+
+        with pytest.raises(LLMError) as error:
+            embed(make(models))
+
+        assert error.value.kind == "rate_limit"
+        assert models.embed_calls == 4 and slept == [11.0, 11.0, 11.0]
+
+    def test_the_daily_quota_is_reported_without_waiting(self, slept):
+        models = FlakyModels(failures={1}, error=quota_error(PER_DAY, "40s"))
+
+        with pytest.raises(LLMError) as error:
+            embed(make(models))
+
+        assert error.value.kind == "daily_quota"
+        assert models.embed_calls == 1 and slept == []
+
+    def test_a_long_document_is_sent_at_the_free_tier_pace(self, slept):
+        models = FlakyModels()
+
+        vectors = embed(make(models, embedding_texts_per_minute=80), ["x"] * 250)
+
+        assert len(vectors) == 250
+        assert models.batches == [80, 80, 80, 10]
+        assert slept == [60.0, 60.0, 60.0]  # one minute's budget per batch, never a 429
+
+    def test_batches_also_respect_the_token_budget(self, slept):
+        models = FlakyModels()
+        page = "palabra " * 375  # 3000 characters, ~1000 estimated tokens
+
+        embed(make(models, embedding_tokens_per_minute=5_000), [page] * 12)
+
+        assert models.batches == [4, 4, 4]
+        assert slept == [60.0, 60.0]
+
+    def test_questions_are_not_held_back_by_an_indexing_job(self, slept):
+        models = FlakyModels()
+        client = make(models, embedding_texts_per_minute=80)
+        embed(client, ["x"] * 80)  # a document used this minute's budget
+
+        embed(client, ["¿qué es TCP?"], is_query=True)
+
+        assert slept == []
 
 
 class TestGeneration:
