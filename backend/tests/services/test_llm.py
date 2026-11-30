@@ -56,8 +56,9 @@ def test_embed_query_uses_the_query_task():
 
 
 def test_embed_splits_large_inputs_into_batches():
+    """Gemini takes at most 100 texts per call. (Documents are also paced: test_llm_resilience.)"""
     client, models = make()
-    vectors = asyncio.run(client.embed([str(i) for i in range(250)]))
+    vectors = asyncio.run(client.embed([str(i) for i in range(250)], is_query=True))
     assert len(vectors) == 250
     assert [c["n"] for c in models.calls] == [100, 100, 50]
 

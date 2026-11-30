@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     # responder (24 s o más hasta el primer texto). El lite responde en ~1 s.
     llm_model: str = "gemini-3.5-flash-lite"
     embedding_model: str = "gemini-embedding-001"
+    # Ritmo al indexar documentos. El nivel gratuito de gemini-embedding-001 permite 100 textos
+    # (cada texto de un lote cuenta como una petición) y 30 000 tokens por minuto; dejamos margen
+    # para las preguntas de los estudiantes, que comparten la misma cuota.
+    embedding_texts_per_minute: int = 80
+    embedding_tokens_per_minute: int = 24_000
     # Relevancia del material con embeddings semánticos de Gemini (distancia coseno: 0 = idéntico).
     # Primera calibración: un fragmento más lejano que esto, o mucho más lejano que el mejor,
     # no habla de la pregunta (así una duda de Programación no recibe apuntes de Cálculo).

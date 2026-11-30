@@ -70,6 +70,10 @@ LLM_FAILURES = {
         "El tutor está recibiendo muchas consultas ahora mismo. "
         "Espera un minuto e inténtalo de nuevo.",
     ),
+    "daily_quota": (
+        "llm_rate_limited",
+        "El tutor alcanzó su límite de uso de hoy. Inténtalo de nuevo más tarde.",
+    ),
     "unavailable": (
         "llm_unavailable",
         "El servicio de IA no responde en este momento. Inténtalo de nuevo en unos minutos.",

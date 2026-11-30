@@ -158,7 +158,7 @@ class TestUpload:
 class TestProviderLimits:
     @pytest.mark.parametrize(
         ("kind", "words"),
-        [("rate_limit", "límite"), ("unavailable", "no respondió")],
+        [("rate_limit", "límite"), ("daily_quota", "mañana"), ("unavailable", "no respondió")],
     )
     def test_a_document_that_fails_because_of_the_ai_service_says_why(
         self, api, teacher, auth, kind, words
