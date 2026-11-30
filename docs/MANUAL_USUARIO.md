@@ -41,12 +41,12 @@ Cada persona ve solo lo que le corresponde a su rol. El docente crea materias y 
 
 ```mermaid
 flowchart LR
-    D([Docente]) -->|1. Crea la materia| M[Materia]
-    D -->|2. Sube documentos| M
-    D -->|3. Comparte el código| E([Estudiante])
-    E -->|4. Pide unirse con el código| M
-    D -->|5. Aprueba la solicitud| M
-    E -->|6. Pregunta al tutor| T{{Tutor IA}}
+    D([Docente]) -->|"Paso 1: Crea la materia"| M[Materia]
+    D -->|"Paso 2: Sube documentos"| M
+    D -->|"Paso 3: Comparte el código"| E([Estudiante])
+    E -->|"Paso 4: Pide unirse con el código"| M
+    D -->|"Paso 5: Aprueba la solicitud"| M
+    E -->|"Paso 6: Pregunta al tutor"| T{{Tutor IA}}
     M -.->|Material del curso| T
     T -->|Dudas sin resolver| S[Solicitud de ayuda]
     S --> D
@@ -217,7 +217,7 @@ Para ver **por qué** un estudiante tiene su nivel:
 El puntaje es la suma visible de los factores. No hay cálculos ocultos:
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Factores["Factores y su peso"]
         F1["Días sin ingresar · 30 %"]
         F2["Promedio de notas · 30 %"]
@@ -225,6 +225,7 @@ flowchart LR
         F4["Confusión con el tutor · 10 %"]
         F5["Uso del tutor · 10 %"]
         F6["Solicitudes abiertas · 5 %"]
+        F1 ~~~ F2 ~~~ F3 ~~~ F4 ~~~ F5 ~~~ F6
     end
     Factores --> S["Riesgo = 50 % + suma de aportes<br>(entre 0 % y 100 %)"]
     S --> N{Nivel}
