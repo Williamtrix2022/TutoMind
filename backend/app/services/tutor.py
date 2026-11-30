@@ -61,8 +61,28 @@ NOT_IN_MATERIAL_REPLY = (
     "las palabras del tema; si es algo que tu docente no ha subido, puedes pedirle ayuda."
 )
 MATERIAL_UNAVAILABLE_REPLY = (
-    "Ahora mismo no puedo consultar los materiales de **{course}**. Inténtalo de nuevo en un "
-    "momento."
+    "No logré conectarme con los materiales de **{course}**. Inténtalo de nuevo en unos minutos."
+)
+# Why the material could not be searched, said kindly: the student did nothing wrong, and a
+# daily limit is not "a moment" away.
+MATERIAL_SEARCH_FAILURES: dict[str, str] = {
+    "daily_quota": (
+        "Por hoy ya usé todas las consultas que tengo disponibles, así que no puedo revisar los "
+        "materiales de **{course}** en este momento. Vuelve mañana y seguimos donde lo dejamos; "
+        "si es urgente, puedes pedirle ayuda a tu docente."
+    ),
+    "rate_limit": (
+        "Estoy atendiendo muchas preguntas a la vez. Dame un minuto y vuelve a preguntarme sobre "
+        "**{course}**."
+    ),
+    "access_denied": (
+        "El tutor está en pausa por un ajuste técnico, así que no puedo revisar los materiales de "
+        "**{course}** ahora. No es nada que hayas hecho tú; si sigue así, avísale a tu docente."
+    ),
+}
+DAILY_QUOTA_MESSAGE = (
+    "Por hoy ya usé todas las consultas que tengo disponibles. Vuelve mañana y seguimos; si es "
+    "urgente, puedes pedirle ayuda a tu docente."
 )
 LLM_FAILURES = {
     "rate_limit": (
@@ -70,9 +90,10 @@ LLM_FAILURES = {
         "El tutor está recibiendo muchas consultas ahora mismo. "
         "Espera un minuto e inténtalo de nuevo.",
     ),
-    "daily_quota": (
-        "llm_rate_limited",
-        "El tutor alcanzó su límite de uso de hoy. Inténtalo de nuevo más tarde.",
+    "daily_quota": ("llm_rate_limited", DAILY_QUOTA_MESSAGE),
+    "access_denied": (
+        "llm_unavailable",
+        "El tutor está en pausa por un ajuste técnico. Si sigue así, avísale a tu docente.",
     ),
     "unavailable": (
         "llm_unavailable",
@@ -126,13 +147,15 @@ def _material_outcome(
     query_vector: list[float] | None,
     chunks: list[RetrievedChunk],
     question: str,
+    search_failure: str | None = None,
 ) -> tuple[str | None, str | None]:
     """(fixed reply when there is nothing to answer from, topic of the question)."""
     if body.request_human_help:
         return None, None  # asking for a human is not a subject of study
     course = session.get(Course, body.course_id)
     if query_vector is None:  # the material could not be searched: not the student's fault
-        return MATERIAL_UNAVAILABLE_REPLY.format(course=course.name), None
+        reply = MATERIAL_SEARCH_FAILURES.get(search_failure or "", MATERIAL_UNAVAILABLE_REPLY)
+        return reply.format(course=course.name), None
     if chunks:
         return None, topic_for(question, chunks)
     indexed = session.scalar(
@@ -180,7 +203,9 @@ def prepare_turn(
     query_vector: list[float] | None,
     course_url: str | None = None,
     relevance: Relevance | None = None,
+    search_failure: str | None = None,
 ) -> Turn:
+    """`search_failure` is the `LLMError.kind` when the question could not be embedded."""
     question = body.messages[-1].content
     conversation = _conversation_for(session, user, body)
     assessment = assess(body.messages, body.request_human_help)
@@ -196,7 +221,9 @@ def prepare_turn(
         if query_vector is not None
         else []
     )
-    no_material_reply, topic = _material_outcome(session, body, query_vector, chunks, question)
+    no_material_reply, topic = _material_outcome(
+        session, body, query_vector, chunks, question, search_failure
+    )
     session.add(
         Message(
             conversation_id=conversation.id,

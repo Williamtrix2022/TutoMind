@@ -38,7 +38,8 @@ RATE_LIMIT_WAITS: tuple[float, ...] = (30.0, 60.0, 60.0)
 _MAX_RATE_LIMIT_WAIT = 90.0
 _WINDOW = 60.0  # the free-tier quotas are per minute
 
-FailureKind = Literal["rate_limit", "daily_quota", "unavailable", "other"]
+FailureKind = Literal["rate_limit", "daily_quota", "access_denied", "unavailable", "other"]
+_ACCESS_CODES = {401, 403}  # bad key, or a project without access (e.g. no free tier, no billing)
 
 
 class LLMError(Exception):
@@ -65,6 +66,9 @@ def _classify(error: Exception) -> FailureKind:
         # QuotaFailure names the quota, e.g. "EmbedContentRequestsPerDayPerProjectPerModel-…".
         # A daily quota only resets the next day: waiting a minute would not help.
         return "daily_quota" if "PerDay" in _quota_details(error) else "rate_limit"
+    # A rejected key is a 400 (API_KEY_INVALID); a project without access is a 401/403.
+    if code in _ACCESS_CODES or (code == 400 and "API_KEY_INVALID" in _quota_details(error)):
+        return "access_denied"
     if code in _TRANSIENT_CODES or isinstance(
         error, httpx.TransportError | TimeoutError | ConnectionError
     ):
@@ -94,12 +98,19 @@ async def _retrying[T](call: Callable[[], Awaitable[T]], *, patient: bool = Fals
                 await asyncio.sleep(min(wait + 1.0, _MAX_RATE_LIMIT_WAIT))
                 continue
             gives_up = (
-                kind in ("other", "daily_quota")
+                kind in ("other", "daily_quota", "access_denied")
                 or (kind == "rate_limit" and patient)  # already waited out every minute
                 or transient_attempt == len(RETRY_DELAYS)
             )
             if gives_up:
-                logger.warning("AI provider call failed (%s): %s", kind, type(error).__name__)
+                if kind == "access_denied":
+                    # Nothing the user can do: whoever runs the server must fix the key.
+                    logger.error(
+                        "AI provider rejected the key or project: check GEMINI_API_KEY and "
+                        "that its Google project has access (free tier or billing)"
+                    )
+                else:
+                    logger.warning("AI provider call failed (%s): %s", kind, type(error).__name__)
                 raise LLMError(kind) from error
             await asyncio.sleep(RETRY_DELAYS[transient_attempt])
             transient_attempt += 1

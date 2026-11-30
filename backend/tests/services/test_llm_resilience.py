@@ -145,6 +145,23 @@ class TestEmbeddings:
         assert error.value.kind == "other"
         assert models.embed_calls == 1 and slept == []
 
+    @pytest.mark.parametrize(
+        "rejected",
+        [
+            ApiError(403, {"error": {"code": 403, "status": "PERMISSION_DENIED"}}),
+            ApiError(401),
+            ApiError(400, {"error": {"details": [{"reason": "API_KEY_INVALID"}]}}),
+        ],
+    )
+    def test_a_rejected_key_or_project_is_reported_without_retrying(self, slept, rejected):
+        models = FlakyModels(failures={1}, error=rejected)
+
+        with pytest.raises(LLMError) as error:
+            embed(make(models))
+
+        assert error.value.kind == "access_denied"
+        assert models.embed_calls == 1 and slept == []
+
     def test_unexpected_errors_are_not_retried_either(self):
         models = FlakyModels(failures={1}, error=ValueError("bug"))
 
