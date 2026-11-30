@@ -24,6 +24,10 @@ DAILY_QUOTA_FAILURE = (
     "Se agotó la cuota diaria del servicio de IA. Vuelve a subir el documento mañana."
 )
 UNAVAILABLE_FAILURE = "El servicio de IA no respondió. Vuelve a subir el documento en unos minutos."
+ACCESS_DENIED_FAILURE = (
+    "El servicio de IA no está disponible por un problema de configuración del servidor. "
+    "Avísale al administrador de TutoMind. Vuelve a subir el documento cuando lo resuelva."
+)
 STALE_MESSAGE = (
     "La indexación se interrumpió (el servidor se reinició). Vuelve a subir el documento."
 )
@@ -55,21 +59,36 @@ def fail_stale_documents(
 
 
 def _mark_failed(session: Session, document_id: str, reason: str) -> None:
-    document = session.get(Document, document_id)
-    if document is not None:
-        document.status = "failed"
-        document.error_message = reason
+    """Record the failure. Never raises: this runs in a background task with no one to catch it.
+
+    A plain UPDATE, not the ORM object: if the teacher deleted the document while it was being
+    indexed, there is simply no row to update (the ORM would raise StaleDataError instead).
+    """
+    try:
+        session.execute(
+            update(Document)
+            .where(Document.id == document_id)
+            .values(status="failed", error_message=reason)
+            .execution_options(synchronize_session=False)
+        )
         session.commit()
+    except Exception:
+        session.rollback()
+        logger.exception("Could not mark document %s as failed", document_id)
+
+
+_LLM_FAILURE_MESSAGES = {
+    "rate_limit": RATE_LIMIT_FAILURE,
+    "daily_quota": DAILY_QUOTA_FAILURE,
+    "access_denied": ACCESS_DENIED_FAILURE,
+    "unavailable": UNAVAILABLE_FAILURE,
+}
 
 
 def _failure_message(error: Exception) -> str:
     """What the teacher is told. Never the provider's own text."""
-    if isinstance(error, LLMError) and error.kind == "rate_limit":
-        return RATE_LIMIT_FAILURE
-    if isinstance(error, LLMError) and error.kind == "daily_quota":
-        return DAILY_QUOTA_FAILURE
-    if isinstance(error, LLMError) and error.kind == "unavailable":
-        return UNAVAILABLE_FAILURE
+    if isinstance(error, LLMError):
+        return _LLM_FAILURE_MESSAGES.get(error.kind, GENERIC_FAILURE)
     return GENERIC_FAILURE
 
 

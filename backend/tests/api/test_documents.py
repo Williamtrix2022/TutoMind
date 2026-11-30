@@ -1,11 +1,15 @@
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 
+import anyio
 import pytest
 from pydantic import TypeAdapter
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.db.models import Course, Document, DocumentChunk
 from app.schemas import DocumentListResponse, DocumentUploadResponse
+from app.services.ingestion import _mark_failed, ingest_document
 from app.services.llm import LLMError, get_llm_client
 from tests.files import DOCX, PDF, PPTX, make_docx, make_pdf, make_pptx
 
@@ -158,7 +162,12 @@ class TestUpload:
 class TestProviderLimits:
     @pytest.mark.parametrize(
         ("kind", "words"),
-        [("rate_limit", "límite"), ("daily_quota", "mañana"), ("unavailable", "no respondió")],
+        [
+            ("rate_limit", "límite"),
+            ("daily_quota", "mañana"),
+            ("unavailable", "no respondió"),
+            ("access_denied", "administrador"),
+        ],
     )
     def test_a_document_that_fails_because_of_the_ai_service_says_why(
         self, api, teacher, auth, kind, words
@@ -235,3 +244,60 @@ class TestListing:
         upload(api, auth(teacher), course="c2", filename="other.pdf")
 
         assert listing(api, auth(teacher)).json()["documents"] == []
+
+
+class TestDeletedWhileIndexing:
+    """The teacher can delete a document while it is still being indexed."""
+
+    def run_ingestion(self, session, document_id, llm):
+        async def in_worker_thread():
+            await anyio.to_thread.run_sync(
+                ingest_document,
+                document_id,
+                make_pdf(["derivadas"]),
+                PDF,
+                llm,
+                lambda: nullcontext(session),
+            )
+
+        anyio.run(in_worker_thread)
+
+    def test_a_failure_after_the_document_was_deleted_does_not_crash_the_job(
+        self, session, teacher
+    ):
+        document = Document(course_id="c1", filename="a.pdf", mime_type=PDF, size_bytes=1)
+        session.add(document)
+        session.commit()
+        document_id = document.id
+
+        class DeletesThenFails:
+            async def embed(self, texts, *, is_query=False):
+                # Another request deletes the row behind the ORM's back, then the quota runs out.
+                session.execute(text("DELETE FROM documents WHERE id = :id"), {"id": document_id})
+                session.commit()
+                raise LLMError("daily_quota")
+
+        self.run_ingestion(session, document_id, DeletesThenFails())  # must not raise
+
+        assert session.get(Document, document_id) is None
+
+    def test_a_database_error_while_recording_the_failure_does_not_crash_the_job(
+        self, session, teacher, monkeypatch
+    ):
+        """In production the row vanished between reading and updating it (StaleDataError)."""
+        document = Document(course_id="c1", filename="a.pdf", mime_type=PDF, size_bytes=1)
+        session.add(document)
+        session.commit()
+
+        class FailsThenTheDatabaseToo:
+            async def embed(self, texts, *, is_query=False):
+                def broken_commit():
+                    raise StaleDataError("expected to update 1 row(s); 0 were matched")
+
+                monkeypatch.setattr(session, "commit", broken_commit)
+                raise LLMError("daily_quota")
+
+        self.run_ingestion(session, document.id, FailsThenTheDatabaseToo())  # must not raise
+
+    def test_marking_a_missing_document_as_failed_is_a_no_op(self, session):
+        _mark_failed(session, "missing", "motivo")  # must not raise

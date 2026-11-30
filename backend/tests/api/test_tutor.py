@@ -461,6 +461,8 @@ class TestProviderLimits:
         ("kind", "code", "words"),
         [
             ("rate_limit", "llm_rate_limited", "muchas consultas"),
+            ("daily_quota", "llm_rate_limited", "Vuelve mañana"),
+            ("access_denied", "llm_unavailable", "ajuste técnico"),
             ("unavailable", "llm_unavailable", "no responde"),
         ],
     )
@@ -597,8 +599,30 @@ class TestMaterialsOnly:
         events = parse_sse(chat(api, student, auth, text="derivada").text)
 
         assert spy.calls == []
-        assert "no puedo consultar los materiales" in self.reply(events)
+        assert "No logré conectarme con los materiales" in self.reply(events)
         assert session.scalars(select(Message).order_by(Message.id)).first().topic is None
+
+    @pytest.mark.parametrize(
+        ("kind", "words"),
+        [
+            ("daily_quota", "Vuelve mañana"),
+            ("rate_limit", "Dame un minuto"),
+            ("access_denied", "No es nada que hayas hecho tú"),
+            ("unavailable", "Inténtalo de nuevo en unos minutos"),
+        ],
+    )
+    def test_when_the_search_fails_the_student_is_told_why_kindly(
+        self, api, student, auth, spy, kind, words
+    ):
+        async def limited_embed(texts, *, is_query=False):
+            raise LLMError(kind)
+
+        spy.embed = limited_embed
+
+        events = parse_sse(chat(api, student, auth, text="derivada").text)
+
+        assert spy.calls == []
+        assert words in self.reply(events)
 
     def test_with_relevant_material_the_model_is_told_to_use_only_it(
         self, api, session, student, auth, spy
