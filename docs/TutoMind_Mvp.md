@@ -270,6 +270,9 @@ Con el backend encendido, entra con los usuarios de desarrollo de arriba o crea 
 
 Más reciente primero.
 
+### 2026-11-30
+- Backend: la ingesta de documentos ya no falla con «Se alcanzó el límite de uso del servicio de IA» en PDFs largos. Los fragmentos se envían a Gemini al ritmo del nivel gratuito (80 fragmentos y 24 000 tokens por minuto, presupuesto compartido entre subidas), un 429 por minuto se espera según `retryDelay` y la cuota diaria agotada se informa aparte («Vuelve a subir el documento mañana»).
+
 ### 2026-11-29
 - Multi-docente: materias con docente dueño, registro con código de docente, inscripción con aprobación, solicitudes de ayuda al docente de cada materia, tutor solo con los documentos de la materia, temas con recomendaciones, paneles con auto-refresco, sin textos ni datos de demo y cuentas de prueba opcionales — [#87](https://github.com/Williamtrix2022/TutoMind/pull/87), [#88](https://github.com/Williamtrix2022/TutoMind/pull/88) y el PR del frontend.
 
